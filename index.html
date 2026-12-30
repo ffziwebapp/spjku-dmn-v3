@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0069D9">
+  <meta name="description" content="SPJKU DMN — realisasi anggaran, kelengkapan berkas pertanggungjawaban, dan pengajuan keuangan Biro SDM dan Organisasi.">
+  <title>SPJKU DMN</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./ikon/ikon-192.png">
+  <link rel="apple-touch-icon" href="./ikon/ikon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SPJKU DMN">
+  <!-- Tema, sidebar, dan mode "mulai seketika" dipasang sebelum tampilan pertama (tanpa kedipan) -->
+  <script>
+    (function () {
+      try {
+        var d = document.documentElement, ls = localStorage;
+        var b = JSON.parse(ls.getItem('spjku3_brand') || 'null') || {};
+        var t = JSON.parse(ls.getItem('spjku3_theme') || 'null');
+        if (t !== 'light' && t !== 'dark') t = b.tema === 'gelap' ? 'dark' : b.tema === 'terang' ? 'light' : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        d.setAttribute('data-theme', t); d.setAttribute('data-bs-theme', t);
+        var m = JSON.parse(ls.getItem('spjku3_sbMini') || 'null');
+        if (m === true || (m === null && window.matchMedia && matchMedia('(max-width: 1199.98px)').matches)) d.classList.add('sb-mini');
+        if (JSON.parse(ls.getItem('spjku3_kedip') || 'true') === false) d.classList.add('tanpa-kedip');
+        if (ls.getItem('spjku3_warm') === 'v3') d.classList.add('warm');
+        window.__SPJKU_BRAND__ = b;
+      } catch (e) { }
+    })();
+  </script>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preload" href="vendor/fonts/plus-jakarta-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link href="vendor/huruf.css?v=3.0.0" rel="stylesheet">
+  <link href="vendor/bootstrap.min.css?v=5.3.9" rel="stylesheet">
+  <link href="vendor/bootstrap-icons.min.css?v=1.13.2" rel="stylesheet">
+  <link href="css/style.css?v=3.0.0" rel="stylesheet">
+</head>
+<body>
+  <a class="lewati" href="#view" onclick="event.preventDefault();document.getElementById('view').focus()">Lewati ke isi</a>
+
+  <!-- Layar pemuatan: hanya saat pertama kali dibuka di perangkat ini -->
+  <div id="bootSplash" class="boot-splash">
+    <div class="boot-main">
+      <div class="logo-ring" id="bootLogo"><i class="bi bi-bank2" aria-hidden="true"></i></div>
+      <div class="boot-name" id="bootName">SPJKU DMN</div>
+      <div class="boot-sub" id="bootSub">Realisasi anggaran dan pertanggungjawaban keuangan</div>
+      <div class="boot-progress" id="bootProg">
+        <div class="boot-track" aria-hidden="true"><span id="bootBar"></span></div>
+        <div class="boot-pct" id="bootPct" role="progressbar" aria-label="Memuat aplikasi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">0%</div>
+      </div>
+    </div>
+    <div class="boot-error" id="bootError" role="alert"></div>
+  </div>
+  <script>
+    (function () {
+      var b = window.__SPJKU_BRAND__;
+      if (b && b.nama) document.getElementById('bootName').textContent = b.nama;
+      if (b && b.sub) document.getElementById('bootSub').textContent = b.sub;
+      try {
+        var lg = localStorage.getItem('spjku3_logo');
+        if (lg && /^data:image\//.test(lg)) {
+          var box = document.getElementById('bootLogo'), im = new Image();
+          im.alt = ''; im.src = lg; box.innerHTML = ''; box.appendChild(im); box.className = 'logo-ring has-img';
+        }
+      } catch (e) { }
+      var failed = [];
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'SCRIPT' && t.src) failed.push(t.src.replace(location.origin, ''));
+      }, true);
+      /* Penjaga: bila berkas js/ tidak termuat (mis. struktur folder repositori salah) tampilkan petunjuk */
+      setTimeout(function () {
+        if (window.__SPJKU_JS_OK__) return;
+        document.documentElement.classList.remove('warm');
+        var el = document.getElementById('bootError');
+        if (!el) return;
+        el.innerHTML = '<div class="be-title">Berkas aplikasi tidak termuat</div>' +
+          '<div class="be-msg">' + (failed.length ? 'Gagal memuat: ' + failed.slice(0, 4).join(', ') : 'Skrip aplikasi belum berjalan.') + '</div>' +
+          '<div class="be-hint">Pastikan repositori berisi <b>index.html</b> di folder utama beserta folder <b>css</b>, <b>js</b>, <b>vendor</b>, dan <b>ikon</b>. Lalu tekan Ctrl+Shift+R.</div>' +
+          '<div style="margin-top:12px"><button class="btn btn-primary" onclick="location.reload()">Muat ulang</button></div>';
+      }, 15000);
+    })();
+  </script>
+  <div id="loadingLine" class="loading-line" aria-hidden="true"><span class="bar"></span></div>
+
+  <div id="app" class="app-shell">
+    <aside id="sidebar" class="sidebar" aria-label="Menu utama">
+      <div class="sb-panel" id="sbPanel">
+        <div class="sb-brand">
+          <div class="sb-logo" id="sbLogo"><i class="bi bi-bank2" aria-hidden="true"></i></div>
+          <div class="min-w-0 lbl"><div class="sb-title ellipsis" id="sbTitle">SPJKU DMN</div><div class="sb-sub ellipsis" id="sbSub"></div></div>
+          <button type="button" class="sb-pin" id="sbPin" aria-label="Kunci sidebar tetap terbuka"><i class="bi bi-pin-angle" aria-hidden="true"></i></button>
+        </div>
+        <nav class="sb-nav" id="sbNav" aria-label="Halaman"></nav>
+        <div class="sb-foot"><div id="sbTarget"></div><div id="authArea"></div></div>
+      </div>
+    </aside>
+    <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button type="button" class="icon-btn polos" id="btnMenu" aria-label="Ciutkan sidebar"><i class="bi bi-layout-sidebar" aria-hidden="true"></i></button>
+        <div class="tb-judul"><h1 id="tbTitle">SPJKU DMN</h1><p id="tbSub"></p></div>
+        <div class="tb-search" id="tbSearch" role="search">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input type="search" id="globalSearch" placeholder="Cari kegiatan, kode, register" aria-label="Cari kegiatan, kode anggaran, atau nomor register. Tekan Enter" autocomplete="off">
+        </div>
+        <div class="tb-actions">
+          <button type="button" class="icon-btn only-mobile" id="btnSearchMobile" aria-label="Cari"><i class="bi bi-search" aria-hidden="true"></i></button>
+          <label class="ta-pill"><span>TA</span><select id="taSelect" aria-label="Tahun anggaran"></select></label>
+          <button type="button" class="icon-btn" id="btnTheme" aria-label="Mode gelap"><i class="bi bi-moon-stars" aria-hidden="true"></i></button>
+          <div id="aksiCepat"></div>
+        </div>
+      </header>
+      <main id="view" class="view" tabindex="-1"></main>
+      <footer class="app-footer" id="appFooter"></footer>
+    </div>
+    <nav class="bottom-nav" id="bottomNav" aria-label="Menu bawah"></nav>
+  </div>
+
+  <div id="loginScreen" class="login-screen hidden" role="dialog" aria-modal="true" aria-label="Masuk ke ruang kerja"></div>
+  <div id="printHead" class="print-only"></div>
+  <div id="printRoot" aria-hidden="true"></div>
+  <div id="modalRoot"></div>
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <div id="pengumum" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- Pustaka disimpan di repositori ini (versi dikunci): tidak bergantung pada situs lain -->
+  <script async src="vendor/bootstrap.bundle.min.js?v=5.3.9" onload="document.dispatchEvent(new Event('spjku:lib'))"></script>
+  <script async src="vendor/chart.umd.js?v=4.6.4" onload="document.dispatchEvent(new Event('spjku:lib'))"></script>
+  <!-- Alamat server (js/config.js) lalu modul aplikasi. Urutannya penting -->
+  <script defer src="js/config.js"></script>
+  <script defer src="js/00_core.js?v=3.0.0"></script>
+  <script defer src="js/01_ui.js?v=3.0.0"></script>
+  <script defer src="js/02_layout.js?v=3.0.0"></script>
+  <script defer src="js/03_data.js?v=3.0.0"></script>
+  <script defer src="js/04_login.js?v=3.0.0"></script>
+  <script defer src="js/05_parsers.js?v=3.0.0"></script>
+  <script defer src="js/06_rekap.js?v=3.0.0"></script>
+  <script defer src="js/10_dashboard.js?v=3.0.0"></script>
+  <script defer src="js/11_anggaran.js?v=3.0.0"></script>
+  <script defer src="js/12_perwab.js?v=3.0.0"></script>
+  <script defer src="js/13_laporan.js?v=3.0.0"></script>
+  <script defer src="js/20_ws_home.js?v=3.0.0"></script>
+  <script defer src="js/21_trx_form.js?v=3.0.0"></script>
+  <script defer src="js/22_trx_input.js?v=3.0.0"></script>
+  <script defer src="js/23_trx_list.js?v=3.0.0"></script>
+  <script defer src="js/24_pengajuan.js?v=3.0.0"></script>
+  <script defer src="js/25_revisi.js?v=3.0.0"></script>
+  <script defer src="js/26_sp2d_libur.js?v=3.0.0"></script>
+  <script defer src="js/27_kinerja.js?v=3.0.0"></script>
+  <script defer src="js/30_admin.js?v=3.0.0"></script>
+  <script defer src="js/31_admin_anggaran.js?v=3.0.0"></script>
+  <script defer src="js/32_admin_sistem.js?v=3.0.0"></script>
+  <script defer src="js/33_admin_v3.js?v=3.0.0"></script>
+  <script defer src="js/99_init.js?v=3.0.0"></script>
+</body>
+</html>
