@@ -8,7 +8,7 @@ window.SPJKU_CONFIG = {
    * 'https://script.google.com/macros/s/AKfycbx..../exec'
    * Dapatkan dari editor Apps Script: Terapkan → Kelola deployment → salin "URL aplikasi web".
    */
-  GAS_URL: '',
+  GAS_URL: 'https://script.google.com/macros/s/AKfycbz1bzoUSkz90MCNM6_joyI_ZGocd2WzHl-yqvXtIKGrLSAsen_4BeevSxae15z53DMA/exec',
 
   /** Batas waktu tunggu satu permintaan ke server (detik). Proses berat (backup, impor) bisa lama. */
   TIMEOUT_DETIK: 300
