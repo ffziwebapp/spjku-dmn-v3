@@ -1281,7 +1281,11 @@ details.card-x[open] > summary { margin-bottom: 4px; }
 .kaca .tl-row .ic { width: 28px; height: 28px; border-radius: 9px; font-size: .875rem; } .kaca .tl-row b { font-size: .8125rem; font-weight: 700; } .kaca .tl-row small { font-size: .75rem; font-weight: 600; color: #143A66; white-space: nowrap; }
 .kaca .tone-danger { background: #FFE4E1; color: #B42318; } .kaca .tone-due { background: #FFE6D3; color: #A8410A; } .kaca .tone-warning { background: #FFF1B8; color: #7A5A00; }
 .kaca .kosong { gap: 10px; padding: 10px 6px; } .kaca .kosong i { color: #0B7A4B; font-size: 1.5rem; } .kaca .kosong b { font-size: .8125rem; }
-@media (min-width: 768px) and (max-width: 1199.98px) { .banner.bn-3 { grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); } .bn-3 .bn-kiri { grid-column: 1 / -1; } .bn-serap { border-left: 0; padding-left: 10px; } }
+/* Tinggi banner mengikuti ruang yang tersedia, bukan lebar jendela: tetap pendek saat browser diperbesar, jendela disempitkan, atau sidebar dibuka. */
+.bn-wadah { container-type: inline-size; }
+@container (max-width: 960px) { .banner.bn-3 { grid-template-columns: minmax(0, 1.15fr) minmax(170px, .7fr) minmax(262px, 1fr); gap: 16px; } .bn-serap { padding-left: 16px; } .bn-sapa { font-size: 1.5rem; } .bn-kutip { font-size: .9063rem; line-height: 1.4; } }
+@container (max-width: 800px) { .banner.bn-3 { grid-template-columns: minmax(0, 1fr) minmax(262px, 1fr); gap: 10px 18px; } .bn-3 .bn-kiri { gap: 6px; padding: 4px 0 0 8px; } .bn-3 .tindak.kaca { grid-column: 2; grid-row: 1 / span 2; } .bn-serap { border-left: 0; padding-left: 8px; } .bn-serap b { font-size: 1.375rem; } .bn-serap p { display: none; } }
+@container (max-width: 560px) { .banner.bn-3 { grid-template-columns: minmax(0, 1fr); } .bn-3 .tindak.kaca { grid-column: 1; grid-row: auto; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .tindak.kaca, .lk-angka > div { background: rgba(255,255,255,.82) !important; } }
 
 /* ── Dashboard: status pertanggungjawaban berdampingan dengan rekap per tim ─ */

@@ -79,7 +79,7 @@ function renderDashboard(d) {
       <span class="ket hide-mobile">${imp ? 'SP2D dari SAKTI sampai ' + esc(imp.periode) : 'SP2D belum diimpor dari SAKTI'}</span>
     </div>
 
-    <section class="banner bn-3 meja" aria-label="Kesimpulan">
+    <div class="bn-wadah meja"><section class="banner bn-3" aria-label="Kesimpulan">
       <div class="bn-kiri"><span class="bn-chip"><i class="bi bi-calendar3" aria-hidden="true"></i>${esc(tglIndo(todayISO()))}</span>
         ${setAktif('sapaan_aktif', true) ? `<h2 class="bn-sapa">${sapaan()}${esc(depan)}!</h2>` : ''}${kt ? `<p class="bn-kutip">${esc(kt)}</p>` : ''}
         <div class="bn-tombol no-print"><button type="button" class="btn btn-sm btn-putih" onclick="App.keAnggaran('','${f.tim}')">Rincian Anggaran</button><button type="button" class="btn btn-sm btn-garis" onclick="App.keBerkas('','${f.tim}')">Rincian Perwab</button></div></div>
@@ -89,7 +89,7 @@ function renderDashboard(d) {
       <div class="tindak kaca"><div class="tindak-h"><h2>Perlu Ditindaklanjuti</h2><span class="n">${fmtNum(totTl)}</span></div>
         ${ada.length ? ada.map(x => `<button type="button" class="tl-row" onclick="${x.fn}"><span class="ic ${x.tone}"><i class="bi ${x.icon}" aria-hidden="true"></i></span><b>${esc(x.judul(fmtNum(x.n)))}</b><small>${esc(x.kecil)}</small></button>`).join('')
           : `<div class="kosong"><i class="bi bi-check2-circle" aria-hidden="true"></i><b>Tidak ada yang mendesak hari ini.</b></div>`}</div>
-    </section>
+    </section></div>
 
     <div class="kpi-grid empat meja">
       ${kpi({ label: 'Pagu Efektif', value: r.pagu, right: istilah('pagu'), foot: r.angs.some(a => a.pagu_usul !== null) ? 'Batas belanja, termasuk usulan revisi' : 'Batas belanja yang berlaku saat ini' })}
