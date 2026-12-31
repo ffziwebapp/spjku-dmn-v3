@@ -24,6 +24,7 @@ const ROUTES = {
   'libur': { title: 'Hari Libur', group: 'Ruang Kerja', icon: 'bi-calendar2-x', auth: true, perm: ['holiday.manage'] },
   'adm-peta': { title: 'Pemetaan Tim/PIC', group: 'Admin', icon: 'bi-diagram-2', auth: true, perm: ['map.kelola'] },
   'adm-notif': { title: 'Notifikasi WhatsApp', group: 'Admin', icon: 'bi-whatsapp', auth: true, perm: ['notif.kelola'] },
+  'adm-ai': { title: 'Penyedia AI', group: 'Admin', icon: 'bi-stars', auth: true, sa: true, baru: true },
   'adm-users': { title: 'Pengguna', group: 'Admin', icon: 'bi-people', auth: true, perm: ['admin.users'] },
   'adm-akses': { title: 'Hak Akses', group: 'Admin', icon: 'bi-shield-lock', auth: true, perm: ['admin.access'] },
   'adm-master': { title: 'Master Data', group: 'Admin', icon: 'bi-database', auth: true, perm: ['admin.master'] },
@@ -41,6 +42,7 @@ function canRoute(r) {
   if (!R) return false;
   if (!R.auth) return true;
   if (!isLogged()) return false;
+  if (R.sa && !isSA() || R.baru && !serverBaru()) return false;
   return !R.perm || anyPerm(R.perm);
 }
 
@@ -87,7 +89,7 @@ App.go = go;
 function closeOverlays() {
   try {
     document.querySelectorAll('.modal.show').forEach(m => { const i = bootstrap.Modal.getInstance(m); if (i && !m.querySelector('.spinner-border')) i.hide(); });
-    document.querySelectorAll('.offcanvas.show').forEach(m => { const i = bootstrap.Offcanvas.getInstance(m); if (i) i.hide(); });
+    document.querySelectorAll('.panel-t.show').forEach(m => { const i = bootstrap.Modal.getInstance(m); if (i) i.hide(); });
   } catch (e) { /* abaikan */ }
 }
 App.back = function () { const h = S.history.pop(); if (h) go(h.route, h.params, { noHistory: true }); else go('dashboard'); };

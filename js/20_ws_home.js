@@ -39,7 +39,7 @@ function renderHome(w, d) {
   const unreg = semua.filter(t => isUnreg(t.no_reg)).length, rusak = w.trx.filter(x => x.flag_no_sp2d || !x.kode_anggaran).length;
   const belumPeta = isSA() || hasPerm('map.kelola') ? d.ang.filter(a => a.klas === 'NON_OPS' && !a.tim).length : 0;
   const info = (jenis, icon, judul, teks, tombol, fn) => `<div class="alert-x ${jenis} mb-3"><div class="ai"><i class="bi ${icon}" aria-hidden="true"></i></div><div class="flex-grow-1"><b>${judul}</b><div class="small">${teks}</div></div><button type="button" class="btn btn-sm btn-outline" onclick="${fn}">${tombol}</button></div>`;
-  setJudul(`${sapaan()}, ${String(u.nama).split(' ')[0]}`, `${telat ? fmtNum(telat) + ' berkas lewat tenggat' : 'Tidak ada berkas yang lewat tenggat'}${segera ? ', ' + fmtNum(segera) + ' segera jatuh tempo' : ''}. Data per ${waktuData()}`);
+  setJudul(`${sapaan()}, ${namaDepan(u.nama)}`, `${telat ? fmtNum(telat) + ' berkas lewat tenggat' : 'Tidak ada berkas yang lewat tenggat'}${segera ? ', ' + fmtNum(segera) + ' segera jatuh tempo' : ''}. Data per ${waktuData()}`);
   document.getElementById('view').innerHTML = `
     ${w.trx.some(t => t.pic_keuangan_id === u.id) ? `<div class="page-actions justify-content-start"><div class="seg" style="grid-template-columns:auto auto" role="group" aria-label="Cakupan">${[[false, 'Semua berkas'], [true, 'Input saya']].map(x => `<button type="button" class="${milik === x[0] ? 'on' : ''}" aria-pressed="${milik === x[0]}" style="padding:0 18px" onclick="App.homeMilik(${x[0]})">${x[1]}</button>`).join('')}</div></div>` : ''}
     <div class="kpi-grid six mb-3">
@@ -76,7 +76,7 @@ function renderHomeKegiatan(d) {
   const kritis = r.minus.concat(r.tipis).sort((a, b) => a.sisa - b.sisa).slice(0, 8);
   const kurang = r.berkas.filter(t => t.st_perwab === 'PROSES' && t.st_kel !== 'LENGKAP' && t.klas !== 'OPS').sort((a, b) => dueRank(a) - dueRank(b));
   const buka = (t) => ws() && ws().byId[t.id] ? `App.trxDetail('${t.id}')` : `App.pubDetail('${t.id}')`;
-  setJudul(`${sapaan()}, ${String(u.nama).split(' ')[0]}`, `Tim ${u.tim_kode || '-'} TA ${S.ta}. Data per ${waktuData()}`);
+  setJudul(`${sapaan()}, ${namaDepan(u.nama)}`, `Tim ${u.tim_kode || '-'} TA ${S.ta}. Data per ${waktuData()}`);
   document.getElementById('view').innerHTML = `
     <div class="kpi-grid empat mb-3">${kpi({ label: 'Sisa anggaran tim', value: r.sisa, cls: r.sisa < 0 ? 'neg' : '', foot: `dari pagu ${rpShort(r.pagu)}`, onclick: `App.keAnggaran('','${u.tim_id}')` })}${kpi({ label: 'Realisasi berjalan', value: r.real, right: `<span class="pct-pill">${fmtPct(r.pct)}</span>`, foot: barHtml(r.pct, { thin: true, label: 'Serapan tim' }) })}
       ${kpi({ label: 'Berkas belum lengkap', html: fmtNum(kurang.length), foot: r.telat.length ? `${r.telat.length} lewat tenggat` : 'Belum ada yang lewat tenggat', onclick: `S.state.pw=null;App.go('perwab',{kel:'BELUM',tim:'${u.tim_id}'})` })}${kpi({ label: 'Usulan revisi berjalan', html: fmtNum(rev.filter(x => x.status === 'DIUSULKAN').length), foot: 'Menunggu pagu terbit', onclick: "App.go('ang-revisi')" })}</div>

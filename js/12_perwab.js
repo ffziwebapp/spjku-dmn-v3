@@ -56,7 +56,7 @@ function berkasTeks(t, maks) {
 function tenggatSel(t) {
   const i = tenggatInfo(t);
   if (!i) return '<span class="text-muted">–</span>';
-  return `<div class="nowrap">${esc(tglPendek(i.dl))}</div>${flagBadge(t) || `<div class="cell-sub">${i.kind === 'KELENGKAPAN' ? 'Batas lengkap' : 'Batas ajukan'}</div>`}`;
+  return `<div class="sel-tenggat"><span>${esc(tglPendek(i.dl))}</span>${flagBadge(t) || `<small>${i.kind === 'KELENGKAPAN' ? 'Batas lengkap' : 'Batas ajukan'}</small>`}</div>`;
 }
 function regTeks(no) { return isUnreg(no) ? '<span class="belum-reg"><i class="bi bi-exclamation-diamond" aria-hidden="true"></i> Belum ada register</span>' : esc(no); }
 /** Kartu transaksi di HP, dipakai Monitoring Perwab dan Antrian Kelengkapan. */
@@ -129,7 +129,7 @@ function renderPerwab(d, p) {
     ${ringkasBar(fmtNum(rows.length) + ' berkas', rpShort(sumBy(rows, t => t.nilai)), chips)}
     <div class="tahap-bar mb-3 no-print" role="group" aria-label="Saring menurut tahap"><button type="button" aria-pressed="${!st.tahap}" onclick="App.pwSet('tahap','')">Semua <span class="cn">${fmtNum(dgnFlag.length)}</span></button>${PW_TAHAP.map(x => `<button type="button" aria-pressed="${st.tahap === x[0]}" onclick="App.pwToggle('tahap','${x[0]}')">${x[1]} <span class="cn">${fmtNum(ct[x[0]] || 0)}</span></button>`).join('')}</div>
     <div class="card-x mb-3 no-print"><div class="filter-bar f-utama" data-lain="${st.lain}">
-      ${sel('pwTim', 'Tim', [{ value: '', label: 'Semua tim' }].concat(M.timOpts(true)), st.tim, 'tim')}${sel('pwPic', 'PIC', [{ value: '', label: 'Semua PIC' }].concat(M.picOpts(st.tim, true)), st.pic, 'pic')}
+      ${sel('pwTim', 'Tim', [{ value: '', label: 'Semua tim' }].concat(M.timOpts(true), d.trx.some(t => !t.tim) || st.tim === '-' ? [{ value: '-', label: 'Ops tanpa tim' }] : []), st.tim, 'tim')}${sel('pwPic', 'PIC', [{ value: '', label: 'Semua PIC' }].concat(M.picOpts(st.tim, true)), st.pic, 'pic')}
       ${sel('pwJenis', 'Jenis', [{ value: '', label: 'Semua jenis' }].concat(['SPD', 'JP', 'PLSG', 'SKT'].map(j => ({ value: j, label: j + ' · ' + JENIS_NAMA[j] }))), st.jenis, 'jenis')}
       <div class="f-item wide"><label for="pwQ">Cari</label><div class="search-box"><i class="bi bi-search" aria-hidden="true"></i><input type="search" id="pwQ" class="form-control" value="${attr(st.q)}" placeholder="${mgr ? 'Uraian, register, penerima, no. ST, no. SPP' : 'Uraian, tempat, atau register'}" oninput="App.pwSearch(this.value)"></div></div>
       <div class="f-item tetap"><button type="button" class="btn btn-outline" aria-expanded="${st.lain}" data-fk="pwLain" onclick="App.pwSet('lain',${!st.lain})"><i class="bi bi-sliders" aria-hidden="true"></i> Filter lain${nLain ? ` <span class="pct-pill">${nLain}</span>` : ''}</button></div>
@@ -219,38 +219,25 @@ App.pubDetail = function (id) {
   const req = M.wajib(t.jenis);
   const kurang = t.kurang ? String(t.kurang).split(',') : (t.st_kel === 'BELUM_DIUPDATE' ? req : []);
   const row = (k, v) => v === '' || v === null || v === undefined ? '' : `<dt>${esc(k)}</dt><dd>${v}</dd>`;
-  drawer({
+  const dok = (dk) => { const ada = t.st_kel !== 'BELUM_DIUPDATE' && kurang.indexOf(dk) < 0; return `<span class="dok-c ${ada ? 'ada' : ''}"><i class="bi ${ada ? 'bi-check-circle-fill' : 'bi-dash-circle'}" aria-hidden="true"></i>${esc(M.dokNama(dk))}<span class="visually-hidden">${ada ? ' sudah ada' : ' belum ada'}</span></span>`; };
+  const isi = {
     title: 'Rincian kegiatan', icon: 'bi-clipboard2-check',
-    body: `<div class="p-3 border-bottom" >
-      <div class="d-flex gap-2 align-items-center flex-wrap mb-1">${tagJenis(t.jenis)}${t.sub_tag ? badge('neutral', M.subTag[t.sub_tag] || t.sub_tag) : ''}${t.klas === 'OPS' ? badge('neutral', 'Ops', { icon: 'bi-building' }) : ''}${flagBadge(t)}</div>
-      <div class="fw-bold">${esc(t.no_reg)}</div>
-      <div class="fw-semibold" style="font-size:1.02rem">${esc(t.uraian)}</div>
-      <div class="d-flex justify-content-between align-items-end mt-2 gap-2"><span class="small text-muted">${esc(tglRentang(t.tgl_mulai, t.tgl_selesai))}</span><span class="fw-bold angka" style="font-size:1.25rem">${rp(t.nilai)}</span></div>
-      <div class="mt-3">${stepperHtml(t, true)}</div></div>
-    <div class="p-3">
-      <b class="d-block mb-2">Data kegiatan</b>
-      <dl class="kv mb-3">
-        ${row('Jenis pengeluaran', esc(M.jenisNama(t.jenis)))}
+    body: `${rcKepala({ tanda: `${flagBadge(t)}${tahapTrx(t)}${t.klas === 'OPS' ? badge('neutral', 'Ops', { icon: 'bi-building' }) : ''}`, judul: t.uraian, sub: `${regTeks(t.no_reg)} · ${esc(M.jenisNama(t.jenis))}${t.sub_tag ? ', ' + esc(M.subTag[t.sub_tag] || t.sub_tag) : ''}<br>${esc(tglRentang(t.tgl_mulai, t.tgl_selesai))}${t.tempat && opt.indexOf('tempat') >= 0 ? ', ' + esc(t.tempat) : ''}`, nilai: t.nilai, langkah: stepperHtml(t, true) })}
+      <div class="rc-2"><div class="rc-k"><section><h4>Kelengkapan berkas</h4>${i ? `<p class="rc-ket">${i.kind === 'KELENGKAPAN' ? 'Harus lengkap' : 'Harus diajukan'} paling lambat ${esc(tglIndo(i.dl))}${i.sisa < 0 ? ', lewat ' + (-i.sisa) + ' hari kerja' : ''}.</p>` : ''}${req.length ? `<div class="dok-pilih">${req.map(dok).join('')}</div>` : '<p class="rc-ket mb-0">Tidak ada dokumen wajib.</p>'}</section>
+        <section><h4>Data kegiatan</h4><dl class="kv mb-0">
         ${row('Tim / PIC', esc(M.timKode(t.tim) ? 'Tim ' + M.timKode(t.tim) : (t.klas === 'OPS' ? 'Ops' : 'belum ada')) + (t.pic ? ' / ' + esc(M.picKode(t.pic)) : ''))}
-        ${t.tempat && opt.indexOf('tempat') >= 0 ? row('Lokasi', esc(t.tempat)) : ''}
         ${t.jenis === 'PLSG' && t.penyedia ? row('Penyedia / toko', esc(t.penyedia)) : ''}
         ${t.no_st && opt.indexOf('no_st') >= 0 ? row('Surat Tugas', esc(t.no_st) + (t.tgl_st ? ' · ' + esc(tglIndo(t.tgl_st)) : '')) : ''}
-        ${opt.indexOf('kode_anggaran') >= 0 ? row('Kode anggaran (MAK)', `<span class="mono">${esc(t.kode || 'belum diisi')}</span>${a.u_akun ? `<div class="cell-sub">${esc(a.u_akun)}</div>` : ''}`) : ''}
-        ${row('Nilai bruto', rp(t.nilai))}
-      </dl>
-      <div class="d-flex justify-content-between align-items-center mb-2"><b>Kelengkapan berkas</b>${stKelBadge(t.st_kel)}</div>
-      ${req.length ? `<div class="file-list mb-2">${req.map(dk => { const ada = t.st_kel !== 'BELUM_DIUPDATE' && kurang.indexOf(dk) < 0; return `<div class="file-item" style="padding:8px 12px"><i class="bi ${ada ? 'bi-check-circle-fill' : 'bi-dash-circle'}" style="color:var(${ada ? '--success-text' : '--due-text'})" aria-hidden="true"></i><div class="fi-meta">${esc(M.dokNama(dk))}</div><span class="small fw-bold" style="color:${ada ? 'var(--success-text)' : 'var(--due-text)'}">${t.st_kel === 'BELUM_DIUPDATE' ? 'belum dicek' : ada ? 'ada' : 'belum ada'}</span></div>`; }).join('')}</div>` : '<div class="text-muted small mb-2">Tidak ada dokumen wajib.</div>'}
-      <div class="small text-muted mb-3">${t.dl_kel ? 'Tenggat kelengkapan ' + esc(tglIndo(t.dl_kel)) : ''}${t.dl_aju ? ' · tenggat pengajuan ' + esc(tglIndo(t.dl_aju)) : ''}${i && i.level === 'hn' ? ` · <b style="color:var(--warning-text)">${i.n} hari kerja lagi</b>` : ''}</div>
-      <div class="d-flex justify-content-between align-items-center mb-2"><b>Pengajuan & pencairan</b>${stPerwabBadge(t.st_perwab, t.tgl_tf)}</div>
-      <dl class="kv mb-3">
+        ${opt.indexOf('kode_anggaran') >= 0 ? row('Kode anggaran (MAK)', `<span class="mono">${esc(t.kode || 'belum diisi')}</span>${a.u_akun ? `<div class="cell-sub">${esc(a.u_akun)}</div>` : ''}`) : ''}</dl></section></div>
+      <div class="rc-k"><section><h4>Pengajuan dan pencairan</h4><dl class="kv mb-0">
         ${row('Metode perwab', t.metode ? esc(M.metodeNama(t.metode)) : '<span class="text-muted">belum ditentukan</span>')}
-        ${row('Batch pengajuan', t.label_batch ? esc(t.label_batch) : (Number(t.diajukan) ? 'sudah diajukan' : ''))}
+        ${row('Pengajuan', t.label_batch ? esc(t.label_batch) : (Number(t.diajukan) ? 'sudah diajukan' : '<span class="text-muted">belum diajukan</span>'))}
         ${t.no_spp && opt.indexOf('no_spp') >= 0 ? row('No. SPP', esc(t.no_spp)) : ''}
         ${row('Tanggal SP2D', t.tgl_sp2d ? esc(tglIndo(t.tgl_sp2d)) : '')}
-        ${row('Tanggal transfer (TF)', t.tgl_tf ? esc(tglIndo(t.tgl_tf)) : (t.st_perwab === 'SP2D' ? '<span class="text-muted">menunggu transfer Bendahara</span>' : ''))}
-      </dl>
-      <div class="pub-note"><i class="bi bi-shield-check"></i><span>Nama penerima, rincian pajak, NIK/NIP, dan berkas sumber tidak ditampilkan untuk umum.</span></div>
-      ${!isLogged() ? `<button class="btn btn-sm btn-outline mt-3" onclick="App.openLogin()"><i class="bi bi-box-arrow-in-right"></i> Masuk untuk rincian lengkap</button>` : ''}
-    </div>`
-  });
+        ${row('Tanggal transfer', t.tgl_tf ? esc(tglIndo(t.tgl_tf)) : (t.st_perwab === 'SP2D' ? '<span class="text-muted">menunggu Bendahara</span>' : ''))}</dl></section>
+        <section><div class="pub-note"><i class="bi bi-shield-check" aria-hidden="true"></i><span>Nama penerima, rincian pajak, NIK/NIP, dan berkas sumber tidak ditampilkan untuk umum.</span></div></section></div></div>`,
+    kaki: !isLogged() ? '<button type="button" class="btn btn-outline" onclick="App.openLogin()"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Masuk untuk rincian lengkap</button>' : '',
+    nav: navDaftar(id, k => App.pubDetail(k))
+  };
+  tampilRincian(isi);
 };

@@ -49,10 +49,14 @@ App.trxPindahPic = function (ids) {
     buttons: [{ label: 'Batal', close: true }, { label: 'Pindahkan', cls: 'btn-primary', icon: 'bi-check2', onClick: async (c) => {
       const user_id = c.el.querySelector('#ppU').value, alasan = c.el.querySelector('#ppA').value.trim();
       if (!user_id || !alasan) { toast('warning', 'Pilih orang dan isi alasannya'); return; }
-      const r = await apiT('trx.pindahPicKeuangan', { ids, user_id, alasan });
-      c.hide(); clearTblSel();
-      toast('success', r.jumlah + ' transaksi dipindahkan', 'Ke ' + (calon.find(u => u.id === user_id) || {}).nama);
-      if (!Sync.menyusul) refreshData({ rerender: true });
+      const w = ws(), before = rowsBefore(ids), nama = (calon.find(u => u.id === user_id) || {}).nama;
+      Object.keys(before).forEach(i => { w.byId[i].pic_keuangan_id = user_id; wsUpsert(w.byId[i]); });
+      c.hide(); clearTblSel(); afterLocal(ids);
+      Saving.start('Memindahkan PIC Keuangan…');
+      trxQueue(ids, () => api('trx.pindahPicKeuangan', { ids, user_id, alasan }, { silent: true })).then(r => {
+        Saving.done(); toast('success', r.jumlah + ' transaksi dipindahkan', 'Ke ' + nama);
+        if (!Sync.menyusul) refreshData({});
+      }, (e) => { Saving.done(false); rowsRestore(before); afterLocal(); toast('danger', 'PIC Keuangan belum dipindahkan', e.message); });
     } }]
   });
 };
@@ -173,8 +177,15 @@ App.aqBulkLengkap = async function (ids) {
       <ul class="small text-muted mb-0 ps-3">${Object.keys(jenis).map(j => `<li>${jenis[j]} ${esc(j)}: ${esc(M.wajib(j).map(M.dokNama).join(', '))}</li>`).join('')}</ul>`
   });
   if (!ok) return;
-  const r = await apiT('trx.checklistBulk', { ids }, { errTitle: 'Ceklis massal gagal' });
-  Tbl.clearSel('tblAq');
-  toast('success', r.jumlah + ' transaksi ditandai lengkap', r.dilewati && r.dilewati.length ? 'Dilewati: ' + r.dilewati.join(', ') : 'Siap diajukan.');
-  afterWrite({ rows: r.rows || [] });
+  // Tampil lengkap seketika; dikembalikan bila server menolak
+  const bisa = list.filter(t => !t.terkunci || hasPerm('trx.edit_locked')), before = rowsBefore(bisa.map(t => t.id));
+  bisa.forEach(t => { M.wajib(t.jenis).forEach(d => { t['dok_' + d] = true; }); t.ceklis_diupdate = true; localKelengkapan(t); wsUpsert(t); });
+  Tbl.clearSel('tblAq'); afterLocal(bisa.map(t => t.id));
+  Saving.start('Menyimpan ' + fmtNum(ids.length) + ' ceklis…');
+  trxQueue(ids, () => api('trx.checklistBulk', { ids }, { silent: true })).then(r => {
+    Saving.done(); const jadi = (r.rows || []).map(x => x.id);
+    rowsRestore(before, Object.keys(before).filter(i => jadi.indexOf(i) < 0));
+    toast('success', r.jumlah + ' transaksi ditandai lengkap', r.dilewati && r.dilewati.length ? 'Dilewati: ' + r.dilewati.join(', ') : 'Siap diajukan.');
+    afterWrite({ rows: r.rows || [] });
+  }, (e) => { Saving.done(false); rowsRestore(before); afterLocal(); toast('danger', 'Ceklis massal belum tersimpan', e.message); });
 };

@@ -33,19 +33,19 @@ function treeRender(id) {
   const kartu = (n) => {
     const daun = !n.children.length;
     return `<div class="ak ${n.lvl > 3 ? 'ak-anak' : ''}"><button type="button" class="ak-b" ${daun ? `data-daun="${attr(n.id)}"` : `data-tg="${attr(n.id)}" aria-expanded="${buka(n)}"`} data-fk="tk-${attr(n.id)}">
-      <span class="ak-t"><b><i class="bi ${daun ? 'bi-list-ul' : buka(n) ? 'bi-chevron-down' : 'bi-chevron-right'}" aria-hidden="true"></i> ${esc(n.label || '–')}<small class="d-block text-muted fw-normal mono">${esc(n.lvl === 3 ? n.id : n.lvl === 4 ? 'Sub ' + n.code : n.id.split('.').pop())}</small></b>${cSt ? cSt.html(n) : ''}</span>
+      <span class="ak-t"><b><i class="bi ${daun ? 'bi-list-ul' : buka(n) ? 'bi-chevron-down' : 'bi-chevron-right'}" aria-hidden="true"></i> ${esc(n.label || '–')}<small class="d-block text-muted fw-normal mono">${esc(n.lvl === 3 ? n.id : n.lvl === 4 ? 'Sub ' + n.code : n.id.split('.').pop())}</small></b>${cSt ? cSt.hp(n) : ''}</span>
       <span class="ak-3">${tiga.map(c => `<span class="${c.v(n) < 0 ? 'neg' : ''}"><small>${esc(c.label)}</small>${rpShort(c.v(n))}</span>`).join('')}</span>
       ${cBar ? isi(cBar, n) : ''}${cTim ? `<span class="ak-tim">${cTim.html(n)}</span>` : ''}</button></div>` + (!daun && buka(n) ? `<div class="ak-isi">${anak(n).map(kartu).join('')}</div>` : '');
   };
-  el.innerHTML = `<div class="ang-tabel tbl-wrap"><table class="tbl tree tbl-ang"><thead><tr><th scope="col">Uraian</th>${cfg.cols.map(c => `<th scope="col" class="${c.v ? 'r' : ''}">${esc(c.label)}${c.istilah ? istilah(c.istilah) : ''}</th>`).join('')}</tr></thead>
-    <tbody>${baris.map(n => `<tr class="lv-${n.lvl} ${n.lvl > 3 ? 'anak' : ''}" data-id="${attr(n.id)}"><td style="padding-left:${12 + n.dalam * 24}px">${nama(n)}</td>${cfg.cols.map(c => `<td class="${c.v ? 'r' : ''} ${c.bar ? 'sel-bar' : ''}">${isi(c, n)}</td>`).join('')}</tr>`).join('')}</tbody>
+  el.innerHTML = `<div class="ang-tabel tbl-wrap"><table class="tbl tree tbl-ang"><thead><tr><th scope="col">Uraian</th>${cfg.cols.map(c => `<th scope="col" class="${c.v ? 'r' : ''} ${c.status ? 'sel-st' : ''}">${esc(c.label)}${c.istilah ? istilah(c.istilah) : ''}</th>`).join('')}</tr></thead>
+    <tbody>${baris.map(n => `<tr class="lv-${n.lvl} ${n.lvl > 3 ? 'anak' : ''}" data-id="${attr(n.id)}"><td style="padding-left:${12 + n.dalam * 24}px">${nama(n)}</td>${cfg.cols.map(c => `<td class="${c.v ? 'r' : ''} ${c.bar ? 'sel-bar' : ''} ${c.status ? 'sel-st' : ''}">${isi(c, n)}</td>`).join('')}</tr>`).join('')}</tbody>
     <tfoot><tr><td>Total</td>${cfg.cols.map(c => `<td class="${c.v ? 'r' : ''}">${c.tim || c.status ? '' : isi(c, total)}</td>`).join('')}</tr></tfoot></table></div>
     <div class="ang-kartu">${tops.map(kartu).join('')}</div>`;
   if (!el.dataset.bound) {
     el.dataset.bound = '1';
     el.addEventListener('click', (ev) => {
       const c = TREE_REG[id], st = S.state['tree_' + id];
-      if (ev.target.closest('.istilah')) return;
+      if (ev.target.closest('.istilah, .sti[data-tip]')) return;
       const tg = ev.target.closest('[data-tg]'), daun = ev.target.closest('[data-daun]');
       const tr = tg || daun ? null : ev.target.closest('tr[data-id]');
       const n = c.idx[tg ? tg.dataset.tg : daun ? daun.dataset.daun : tr ? tr.dataset.id : ''];
@@ -83,7 +83,7 @@ function kolTim(idx) {
 }
 /** Status suatu baris: komponen & subkomponen menyebut jumlah kode bermasalah di dalamnya. */
 function kolStatus() {
-  return { label: 'Status', status: true, html: n => n.total ? '' : stNode(n).badge };
+  return { label: 'Status', status: true, html: n => n.total ? '' : stNode(n).ikon, hp: n => stNode(n).ikonHp };
 }
 function stNode(n) { return n.children.length ? statusGabung({ pagu: n.vals.pagu, sisa: n.vals.pagu - n.vals.real, nMinus: n.vals.minus, nTipis: n.vals.tipis }) : statusSisa(n.vals.pagu - n.vals.real, n.vals.pagu); }
 
@@ -246,17 +246,15 @@ App.drillKode = function (kode) {
   const d = snap(), a = d.angIdx[kode] || Object.assign({ kode, u_akun: (d.sp2dIdx[kode] || {}).uraian || '', efektif: 0 }, kodeSplit(kode));
   const pub = d.trx.filter(t => t.kode === kode).sort((x, y) => cmp(y.tgl_selesai, x.tgl_selesai)), w = ws();
   const real = sumBy(pub, t => t.nilai), sisa = (a.efektif || 0) - real, sp = d.sp2dIdx[kode];
+  const daftar = pub.length ? `<div class="daftar-trx">${pub.map(t => { const f = w && w.byId[t.id]; return `<button type="button" onclick="${f ? `App.trxDetail('${t.id}')` : `App.pubDetail('${t.id}')`}"><span class="min-w-0"><b class="clamp-2">${esc(t.uraian)}</b><small>${esc(t.jenis)} · ${esc(tglRentang(t.tgl_mulai, t.tgl_selesai))}${f ? ' · ' + esc(isUnreg(t.no_reg) ? 'Belum ada register' : t.no_reg) : ''}</small></span><span class="text-end"><b class="angka">${rpText(t.nilai)}</b>${stPerwabBadge(t.st_perwab, t.tgl_tf)}</span></button>`; }).join('')}</div>`
+    : emptyState('bi-receipt', 'Belum ada transaksi pada kode ini');
   drawer({
-    title: a.u_akun || kode, icon: 'bi-diagram-3',
-    body: `<div class="p-3 border-bottom"><div class="d-flex gap-2 flex-wrap align-items-center mb-2">${a.klas === 'OPS' ? badge('teal', 'Ops', { icon: 'bi-building' }) : chipTim(a.tim)}${a.pic ? `<span class="small text-muted">${esc(M.picKode(a.pic))}</span>` : ''}${statusSisa(sisa, a.efektif || 0).badge}${a.pagu_usul !== null && a.pagu_usul !== undefined ? badge('violet', 'Revisi dalam proses') : ''}</div>
-        <div class="mono small text-muted">${esc(kode)}</div><div class="small">${esc(a.u_komp || '')}${a.u_sub ? ' · ' + esc(a.u_sub) : ''}</div>
-        <div class="ak-3 mt-3"><span><small>Pagu efektif</small>${rpText(a.efektif || 0)}</span><span><small>Realisasi</small>${rpText(real)}</span><span class="${sisa < 0 ? 'neg' : ''}"><small>Sisa</small>${rpText(sisa)}</span></div>
-        ${barRow(pctOf(real, a.efektif), { cls: statusSisa(sisa, a.efektif || 0).bar, label: 'Serapan' })}
-        ${sp ? `<div class="small text-muted mt-2">Sudah cair menurut SAKTI: <b>${rpText(sp.real)}</b></div>` : ''}</div>
-      <div class="p-3 border-bottom"><h3 class="judul-kartu mb-2">Riwayat pagu</h3>${riwayatPagu(d, kode, a)}</div>
-      <div class="p-3"><h3 class="judul-kartu mb-2">Transaksi <span class="text-muted fw-normal small">${fmtNum(pub.length)} berkas</span></h3>
-        ${pub.length ? `<div class="daftar-trx">${pub.map(t => { const f = w && w.byId[t.id]; return `<button type="button" onclick="${f ? `App.trxDetail('${t.id}')` : `App.pubDetail('${t.id}')`}"><span class="min-w-0"><b class="clamp-2">${esc(t.uraian)}</b><small>${esc(t.jenis)} · ${esc(tglRentang(t.tgl_mulai, t.tgl_selesai))}${f ? ' · ' + esc(isUnreg(t.no_reg) ? 'Belum ada register' : t.no_reg) : ''}</small></span><span class="text-end"><b class="angka">${rpText(t.nilai)}</b>${stPerwabBadge(t.st_perwab, t.tgl_tf)}</span></button>`; }).join('')}</div>`
-          : emptyState('bi-receipt', 'Belum ada transaksi pada kode ini')}</div>`
+    title: 'Rincian kode anggaran', icon: 'bi-diagram-3',
+    body: `<div class="rc-kepala"><div class="min-w-0"><div class="rc-tanda">${a.klas === 'OPS' ? badge('teal', 'Ops', { icon: 'bi-building' }) : chipTim(a.tim)}${a.pic ? `<span class="small text-muted">${esc(M.picKode(a.pic))}</span>` : ''}${statusSisa(sisa, a.efektif || 0).badge}${a.pagu_usul !== null && a.pagu_usul !== undefined ? badge('violet', 'Revisi dalam proses') : ''}</div>
+        <h3>${esc(a.u_akun || kode)}</h3><p><span class="mono">${esc(kode)}</span>${a.u_komp ? '<br>' + esc(a.u_komp) : ''}${a.u_sub ? ' · ' + esc(a.u_sub) : ''}</p></div><div class="rc-nilai ${sisa < 0 ? 'neg' : ''}"><small>Sisa</small>${rpText(sisa)}</div></div>
+      <div class="rc-2 sempit"><div class="rc-k"><section><dl class="kv mb-2"><dt>Pagu efektif</dt><dd class="angka fw-bold">${rpText(a.efektif || 0)}</dd><dt>Realisasi</dt><dd class="angka fw-bold">${rpText(real)}</dd>${sp ? `<dt>Sudah cair (SAKTI)</dt><dd class="angka">${rpText(sp.real)}</dd>` : ''}</dl>${barRow(pctOf(real, a.efektif), { cls: statusSisa(sisa, a.efektif || 0).bar, label: 'Serapan' })}</section>
+        <section><h4>Riwayat pagu</h4>${riwayatPagu(d, kode, a)}</section></div>
+        <div class="rc-k"><section><h4>Transaksi <span>${fmtNum(pub.length)} berkas</span></h4>${daftar}</section></div></div>`
   });
 };
 function riwayatPagu(d, kode, a) {
@@ -331,6 +329,17 @@ function renderAngSp2d(d, p) {
 }
 
 // ═════ Analisis GAP ═════
+const GAP_JENIS = {
+  BELUM_DITANDAI: badge('warning', 'Belum ditandai SP2D'), TERTUKAR: badge('violet', 'Kode tertukar'), CEK_SPP: badge('warning', 'Cek berkas SPP'), CEK_PROSES: badge('warning', 'Cek berkas proses'),
+  BELUM_DICATAT: badge('danger', 'Belum dicatat'), LEBIH_BARU: badge('info', 'Setelah impor'), TIDAK_DI_SAKTI: badge('danger', 'Belum ada di SAKTI'), CEK_NILAI: badge('neutral', 'Cek nilai')
+};
+/** Kode yang SP2D-nya berbeda antara aplikasi dan SAKTI, terbesar dulu, lengkap dengan petunjuk sebabnya. */
+function gapBeda(d, rows, meta) {
+  const ada = {}; rows.forEach(r => { ada[r.kode] = r; });
+  const trx = d.trx.filter(t => ada[t.kode]).map(t => ({ kode: t.kode, st: t.st_perwab, nilai: Number(t.nilai) || 0, reg: isUnreg(t.no_reg) ? 'tanpa register' : t.no_reg, tgl_sp2d: t.tgl_sp2d }));
+  return selisihSp2d(rows.map(r => ({ kode: r.kode, app: r.sp2dApp, sakti: r.sp2d })), trx, String(meta.tgl_impor || '').slice(0, 10), rpText).map(x => Object.assign({ id: x.kode, u_akun: ada[x.kode].u_akun, tim: ada[x.kode].tim }, x));
+}
+const gapRing = (judul, l, cls) => `<div><small>${judul}</small><b class="${l.length ? (cls === 'merah' ? 'beda-k' : 'beda-l') : ''}">${rpShort(l.reduce((a, x) => a + Math.abs(x.selisih), 0))}</b><span>${fmtNum(l.length)} kode</span></div>`;
 PAGES['ang-gap'] = (p) => withSnap(d => renderAngGap(d, p));
 function renderAngGap(d, p) {
   const st = angFilterState(p), rm = rekapData(d, {}).rm, meta = d.sp2d.meta;
@@ -346,14 +355,29 @@ function renderAngGap(d, p) {
   rows.forEach(r => Object.keys(T).forEach(k => { T[k] += r[k]; }));
   const amb = Number(S.boot.settings.ambang_rekonsiliasi) || 5, selisih = T.sp2d ? Math.abs(T.sp2dApp - T.sp2d) / T.sp2d * 100 : 0;
   const top = rows.filter(r => r.gap > 0).sort((a, b) => b.gap - a.gap).slice(0, 5);
+  const beda = meta ? gapBeda(d, rows, meta) : [], bL = beda.filter(x => x.selisih > 0), bK = beda.filter(x => x.selisih < 0), nCair = rows.filter(r => r.sp2dApp || r.sp2d).length;
   const tree = buildTree(rows, r => ({ berjalan: r.berjalan, sp2d: r.sp2d, gap: r.gap, proses: r.proses, spp: r.spp, sp2dApp: r.sp2dApp }), angUraian);
   document.getElementById('view').innerHTML = angShell('Sudah dibelanjakan tetapi belum cair' + (meta ? ', dibanding SAKTI ' + meta.periode : ''),
     ringkasBar(`GAP ${rpShort(T.gap)}`, `${rpShort(T.proses)} masih proses, ${rpShort(T.spp)} sudah SPP`) +
     (!meta ? `<div class="alert-x warning mb-3"><div class="ai"><i class="bi bi-cloud-slash" aria-hidden="true"></i></div><div><b>Data SAKTI belum diimpor</b><div class="small">Semua realisasi dihitung sebagai GAP sampai laporan GLP039 diimpor.</div></div></div>`
       : selisih > amb ? `<div class="alert-x warning mb-3"><div class="ai"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></div><div><b>Status SP2D di aplikasi perlu diperbarui</b><div class="small">Di aplikasi ${rpText(T.sp2dApp)}, di SAKTI ${rpText(T.sp2d)}. Selisih ${fmtPct(selisih)}, batas wajarnya ${amb}%.</div></div></div>` : '') +
     angFilterBar(d, st, 'NON_OPS') +
+    (meta && serverBaru() ? `<div class="mb-3">${kartuAi(st.tim, 'gap')}</div>` : '') +
+    (meta ? `<section class="card-x mb-3"><div class="card-h"><h2 class="judul-kartu">Letak selisih SP2D</h2><span class="card-sub">SP2D di aplikasi dibanding SAKTI</span></div>
+      <div class="gap-ring">${gapRing('Aplikasi lebih besar', bL, 'biru')}${gapRing('SAKTI lebih besar', bK, 'merah')}<div><small>Sudah cocok</small><b>${fmtNum(nCair - beda.length)} kode</b><span>dari ${fmtNum(nCair)} kode yang sudah ada SP2D-nya</span></div></div><div id="tblBeda"></div></section>` : '') +
     (top.length ? `<section class="card-x mb-3"><div class="card-h"><h2 class="judul-kartu">GAP terbesar</h2><span class="card-sub">Dahulukan pencairan kode ini</span></div><div id="tblGapTop"></div></section>` : '') +
     `<section class="card-x"><div class="card-h"><h2 class="judul-kartu">GAP per komponen</h2>${treeTools('treeGap')}</div><div id="treeGap"></div></section>`);
+  if (meta) Tbl.render('tblBeda', {
+    rows: beda, pageSize: 10, compact: true, onRow: k => App.drillKode(k), namaBaris: r => r.u_akun, emptyIcon: 'bi-check2-circle', emptyText: 'SP2D di aplikasi dan SAKTI sudah sama',
+    cols: [
+      { key: 'u_akun', label: 'Kode anggaran', render: r => `<div class="tbl-uraian"><div class="t1 clamp-2">${esc(r.u_akun || '')}</div><div class="t2 mono">${esc(r.kode)}</div></div>` },
+      { key: 'tim', label: 'Tim', sortVal: r => M.timKode(r.tim), render: r => chipTim(r.tim) },
+      { key: 'app', label: 'SP2D aplikasi', align: 'r', render: r => rp(r.app) },
+      { key: 'sakti', label: 'SP2D SAKTI', align: 'r', render: r => rp(r.sakti) },
+      { key: 'selisih', label: 'Selisih', align: 'r', sortVal: r => Math.abs(r.selisih), render: r => `<b class="${r.selisih > 0 ? 'beda-l' : 'beda-k'}">${r.selisih > 0 ? '+' : '−'}${rp(Math.abs(r.selisih))}</b><div class="cell-sub">${r.selisih > 0 ? 'aplikasi lebih besar' : 'SAKTI lebih besar'}</div>` },
+      { key: 'teks', label: 'Petunjuk', cls: 'kol-petunjuk', render: r => `${GAP_JENIS[r.jenis] || ''}<div class="cell-sub">${esc(r.teks)}</div>` }],
+    card: r => `<button type="button" class="ak" onclick="App.drillKode('${r.kode}')"><span class="ak-t"><b>${esc(r.u_akun || '')}<small class="d-block text-muted fw-normal mono">${esc(r.kode)}</small></b>${chipTim(r.tim)}</span><span class="ak-3"><span><small>Aplikasi</small>${rpShort(r.app)}</span><span><small>SAKTI</small>${rpShort(r.sakti)}</span><span><small>Selisih</small><b class="${r.selisih > 0 ? 'beda-l' : 'beda-k'}">${r.selisih > 0 ? '+' : '−'}${rpShort(Math.abs(r.selisih))}</b></span></span><span class="d-block small text-muted mt-1">${esc(r.teks)}</span></button>`
+  });
   if (top.length) Tbl.render('tblGapTop', {
     rows: top.map(r => Object.assign({ id: r.kode }, r)), pageSize: 0, compact: true, onRow: k => App.drillKode(k), namaBaris: r => r.u_akun,
     cols: [

@@ -471,20 +471,27 @@ window.addEventListener('resize', () => AC.place());
 document.addEventListener('scroll', (e) => { if (AC.pop && !(e.target && e.target.closest && e.target.closest('.ac-pop'))) AC.place(); }, true);
 document.addEventListener('scroll', (e) => { if (Combo.pop && !(e.target && e.target.closest && e.target.closest('.combo-pop'))) Combo.place(); }, true);
 
-/** Status baris anggaran: Minus · Habis · Hampir habis · Aman (rumus bersama PRD). */
-function statusSisa(sisa, pagu) {
-  const amb = Number(S.boot.settings.ambang_sisa_kuning) || 1000000;
-  if (sisa < 0) return { cls: 'st-minus', badge: badge('danger', 'Minus'), key: 'minus', bar: 'over' };
-  if (sisa === 0) return pagu > 0 ? { cls: 'st-habis', badge: badge('neutral', 'Habis', { icon: 'bi-slash-circle' }), key: 'habis', bar: '' } : { cls: '', badge: badge('neutral', 'Tanpa pagu'), key: 'nol', bar: '' };
-  if (sisa < amb) return { cls: 'st-kuning', badge: badge('warning', 'Hampir habis'), key: 'kuning', bar: 'warn' };
-  return { cls: '', badge: badge('success', 'Aman'), key: 'normal', bar: '' };
+/** Simbol status anggaran. Bentuknya berbeda, jadi tidak bergantung pada warna saja; artinya muncul saat disorot, difokus, atau disentuh. */
+const SIMBOL = { minus: 'bi-dash-lg', kuning: 'bi-exclamation-lg', habis: 'bi-slash-lg', nol: 'bi-three-dots', aman: 'bi-check-circle-fill' };
+/** daftar: [[jenis, keterangan, jumlah]]. angka = tampilkan jumlahnya di samping simbol (HP, karena tidak ada sorotan kursor). */
+function ikonStatus(daftar, angka) {
+  return `<span class="st-ik">${daftar.map(x => `<span class="sti ${x[0]}" role="img" aria-label="${attr(x[1])}" ${angka ? '' : `data-tip="${attr(x[1])}" ${x[0] === 'aman' ? '' : 'tabindex="0"'}`}><i class="bi ${SIMBOL[x[0]]}" aria-hidden="true"></i></span>${angka && x[2] ? `<b class="angka" aria-hidden="true">${fmtNum(x[2])}</b>` : ''}`).join('')}</span>`;
 }
-/** Status baris gabungan (tim, PIC, komponen): keterangan bila ada akun bermasalah di dalamnya. */
+/** Status baris anggaran: Minus · Habis · Hampir habis · Aman (rumus bersama PRD). ikon = simbol kecil, badge = simbol + kata. */
+function statusSisa(sisa, pagu) {
+  const amb = Number(S.boot.settings.ambang_sisa_kuning) || 1000000, buat = (o, k, teks) => Object.assign(o, { ikon: ikonStatus([[k, teks]]), ikonHp: ikonStatus([[k, teks]], true) });
+  if (sisa < 0) return buat({ cls: 'st-minus', badge: badge('danger', 'Minus'), key: 'minus', bar: 'over' }, 'minus', 'Minus ' + rpText(-sisa));
+  if (sisa === 0) return pagu > 0 ? buat({ cls: 'st-habis', badge: badge('neutral', 'Habis', { icon: 'bi-slash-circle' }), key: 'habis', bar: '' }, 'habis', 'Pagu sudah habis') : buat({ cls: '', badge: badge('neutral', 'Tanpa pagu'), key: 'nol', bar: '' }, 'nol', 'Tanpa pagu');
+  if (sisa < amb) return buat({ cls: 'st-kuning', badge: badge('warning', 'Hampir habis'), key: 'kuning', bar: 'warn' }, 'kuning', 'Hampir habis, sisa ' + rpText(sisa));
+  return buat({ cls: '', badge: badge('success', 'Aman'), key: 'normal', bar: '' }, 'aman', 'Aman');
+}
+/** Status baris gabungan (tim, PIC, komponen): merah dan kuning bisa muncul bersamaan bila keduanya ada di dalamnya. */
 function statusGabung(g) {
-  if (g.nMinus) return { badge: badge('danger', g.nMinus + ' kode minus'), bar: g.sisa < 0 ? 'over' : '', key: 'minus' };
-  if (g.nTipis) return { badge: badge('warning', g.nTipis + ' hampir habis'), bar: '', key: 'kuning' };
-  const s = statusSisa(g.sisa, g.pagu);
-  return s;
+  const d = [];
+  if (g.nMinus) d.push(['minus', g.nMinus + ' akun minus', g.nMinus]);
+  if (g.nTipis) d.push(['kuning', g.nTipis + ' akun hampir habis', g.nTipis]);
+  if (!d.length) return statusSisa(g.sisa, g.pagu);
+  return { badge: g.nMinus ? badge('danger', g.nMinus + ' akun minus') : badge('warning', g.nTipis + ' hampir habis'), ikon: ikonStatus(d), ikonHp: ikonStatus(d, true), bar: g.nMinus && g.sisa < 0 ? 'over' : '', key: g.nMinus ? 'minus' : 'kuning' };
 }
 
 // ── Grafik (Chart.js, menyesuaikan tema) ──────────────────────────────
@@ -591,7 +598,7 @@ document.addEventListener('animationstart', (e) => {
 /** Pengaman aksesibilitas: elemen yang bisa ditekan tetapi bukan tombol asli tetap bisa dipakai lewat papan ketik. */
 const TekanBiasa = 'button,a,input,select,textarea,label,summary,option';
 function gulirTekan(root) { root.querySelectorAll('.tbl-wrap:not([tabindex])').forEach(e => { if (e.scrollWidth > e.clientWidth + 1 && !e.querySelector('a,button,input,select')) e.tabIndex = 0; }); }
-document.addEventListener('shown.bs.modal', e => gulirTekan(e.target)); document.addEventListener('shown.bs.offcanvas', e => gulirTekan(e.target));
+document.addEventListener('shown.bs.modal', e => gulirTekan(e.target));
 function lengkapiTekan(root) {
   // Tabel yang harus digeser ke samping bisa digulir dengan papan ketik
   if (root.querySelector && (root.matches && root.matches('.tbl-wrap') || root.querySelector('.tbl-wrap'))) setTimeout(() => gulirTekan(root.parentNode || root), 60);

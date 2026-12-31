@@ -22,7 +22,7 @@ Buka `js/config.js`, isi `GAS_URL` dengan alamat Aplikasi web Apps Script yang b
 ## Memperbarui situs
 
 1. Ganti berkas yang berubah. **Jangan menimpa `js/config.js`.**
-2. Naikkan `VERSI` di `sw.js`, misalnya dari `spjku3-3.0.0-1` menjadi `spjku3-3.0.0-2`. Pengguna akan mendapat ajakan muat ulang.
+2. Naikkan `VERSI` di `sw.js`, misalnya dari `spjku3-3.1.0-1` menjadi `spjku3-3.1.0-2`. Pengguna akan mendapat ajakan muat ulang.
 3. Kirim ke GitHub:
 
 ```bash
@@ -35,4 +35,4 @@ Situs berubah dalam 1 sampai 2 menit.
 
 ## Jangan dimasukkan ke sini
 
-Berkas server (`*.gs`, `appsscript.json`), token Fonnte, kunci Gemini, dan data anggaran. Repositori ini terbuka untuk umum.
+Berkas server (`*.gs`, `appsscript.json`), token Fonnte, kunci API AI, dan data anggaran. Repositori ini terbuka untuk umum.

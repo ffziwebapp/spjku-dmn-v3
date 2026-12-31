@@ -47,13 +47,23 @@ function renderLs(w) {
 function lsBawah() {
   const el = document.getElementById('lsBawah'), w = ws(); if (!el) return;
   const sel = Tbl.selected('tblLs').map(i => w.byId[i]).filter(Boolean), campur = new Set(sel.map(t => t.metode_perwab)).size > 1, tanpaSt = sel.filter(t => (t.jenis === 'SPD' || t.jenis === 'JP') && !t.tgl_st).length;
+  if (sel.length && !campur) lsSiapkan(sel.map(t => t.id));
   el.innerHTML = !sel.length ? '' : bilahAju(`<b class="angka">${rpText(sumBy(sel, t => t.nilai))}</b><span>${fmtNum(sel.length)} transaksi${campur ? '. <span class="neg">Pilih satu metode saja, LS Bendahara atau LS Pihak Ketiga</span>' : tanpaSt ? `. <span class="neg">${tanpaSt} belum punya tanggal ST</span>` : ''}</span>`,
     `<button type="button" class="btn btn-ghost" onclick="Tbl.clearSel('tblLs');Tbl.semua();lsBawah()">Batal pilih</button><button type="button" class="btn btn-primary" id="lsLanjut" ${campur ? 'disabled' : ''} onclick="App.lsPreview()">Periksa <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`);
 }
+/** Uraian SPP disusun lebih dulu di latar begitu pilihan berhenti berubah, supaya tombol Periksa langsung terbuka. */
+const LS_SIAP = { kunci: '', p: null, t: null };
+function lsKunci(ids) { return S.ta + '|' + WRITE_EPOCH + '|' + ids.slice().sort().join(','); }
+function lsAmbil(ids) {
+  const k = lsKunci(ids);
+  if (LS_SIAP.kunci !== k || !LS_SIAP.p) { LS_SIAP.kunci = k; LS_SIAP.p = api('batch.lsPreview', { ids }, { silent: true }); LS_SIAP.p.catch(() => { if (LS_SIAP.kunci === k) LS_SIAP.p = null; }); }
+  return LS_SIAP.p;
+}
+function lsSiapkan(ids) { clearTimeout(LS_SIAP.t); LS_SIAP.t = setTimeout(() => { if (S.route === 'aju-ls' && lsKunci(Tbl.selected('tblLs')) === lsKunci(ids)) lsAmbil(ids); }, 900); }
 App.lsPreview = async function () {
   const st = S.state.ls, b = document.getElementById('lsLanjut') || document.getElementById('lsUlang');
   if (b) { b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Menyusun…'; }
-  try { st.preview = await api('batch.lsPreview', { ids: Tbl.selected('tblLs') }); st.preview.asli = st.preview.uraian; st.langkah = 2; } catch (e) { toast('danger', 'Uraian SPP belum bisa disusun', e.message); }
+  try { st.preview = JSON.parse(JSON.stringify(await lsAmbil(Tbl.selected('tblLs')))); st.preview.asli = st.preview.uraian; st.langkah = 2; } catch (e) { toast('danger', 'Uraian SPP belum bisa disusun', e.message); }
   if (S.route === 'aju-ls') { rerender(); window.scrollTo({ top: 0 }); }
 };
 function renderLsPeriksa(kepala, st) {

@@ -38,14 +38,15 @@ function renderInput() {
   setJudul('Input Transaksi', { pintu: 'Pilih cara mengisi. Foto dan PDF tidak disimpan', periksa: 'Periksa isian, lengkapi yang kosong, lalu simpan', selesai: 'Transaksi tercatat' }[st.langkah]);
   if (st.langkah === 'periksa') return renderPeriksa(st);
   if (st.langkah === 'selesai') return renderSelesai(st);
+  if (!st.pintu) st.pintu = pintuAwal();
   const pintu = (k, icon, judul, ket) => `<button type="button" aria-pressed="${st.pintu === k}" data-fk="pt-${k}" onclick="${k === 'manual' ? 'App.inpManual()' : `App.inpPintu('${k}')`}"><span class="ic"><i class="bi ${icon}" aria-hidden="true"></i></span><span><b>${judul}</b><small>${ket}</small></span></button>`;
   const foto = st.pintu === 'foto', nOk = st.files.filter(f => f.status === 'ok').length;
-  document.getElementById('view').innerHTML = `<div class="pintu mb-3">
-      ${pintu('foto', 'bi-camera', 'Foto atau PDF pindaian', aiSiap() ? 'Kuitansi, nota, faktur. Dibaca AI' : 'Kuitansi, nota, faktur')}
-      ${pintu('pdf', 'bi-file-earmark-pdf', 'PDF Digika', 'Dibaca langsung di perangkat ini')}
+  document.getElementById('view').innerHTML = `<div class="inp-2"><div class="min-w-0"><div class="pintu mb-3" role="group" aria-label="Cara mengisi">
+      ${pintu('foto', 'bi-camera', 'Foto atau PDF pindaian', aiSiap() ? 'Kuitansi atau nota, dibaca AI' : 'Kuitansi, nota, atau faktur')}
+      ${pintu('pdf', 'bi-file-earmark-pdf', 'PDF Digika', 'Dibaca di perangkat ini')}
       ${pintu('manual', 'bi-pencil', 'Isi manual', 'Ketik sendiri di formulir')}</div>
-    ${st.pintu ? `<section class="card-x pad">
-      <label class="dropzone d-block" id="dz" for="dzInput"><i class="bi ${foto ? 'bi-images' : 'bi-file-earmark-arrow-up'}" aria-hidden="true"></i><span class="fw-bold d-block mt-2">${foto ? 'Pilih foto atau PDF pindaian' : 'Pilih PDF dari Digika'}</span>
+    <section class="card-x pad">
+      <label class="dropzone besar" id="dz" for="dzInput"><i class="bi ${foto ? 'bi-images' : 'bi-file-earmark-arrow-up'}" aria-hidden="true"></i><span class="fw-bold d-block mt-2"><span class="hide-mobile">${foto ? 'Seret foto atau PDF ke sini, atau tekan untuk memilih' : 'Seret PDF Digika ke sini, atau tekan untuk memilih'}</span><span class="only-mobile">${foto ? 'Tekan untuk memilih foto atau PDF' : 'Tekan untuk memilih PDF Digika'}</span></span>
         <span class="small text-muted d-block">${foto ? `JPG, PNG, WebP, atau PDF. Paling banyak ${INP_MAKS} halaman untuk satu transaksi` : 'Boleh lebih dari satu berkas untuk transaksi yang sama, paling besar 10 MB per berkas'}</span>
         <input type="file" id="dzInput" class="visually-hidden" accept="${foto ? 'image/jpeg,image/png,image/webp,application/pdf,.pdf' : 'application/pdf,.pdf'}" multiple></label>
       ${foto ? '<label class="btn btn-primary w-100 mt-2 only-mobile" for="dzKamera"><i class="bi bi-camera" aria-hidden="true"></i> Potret sekarang</label><input type="file" id="dzKamera" aria-label="Potret sekarang" class="visually-hidden" accept="image/*" capture="environment">' : ''}
@@ -55,7 +56,8 @@ function renderInput() {
       ${st.hal.length || nOk ? `<div class="d-flex gap-2 align-items-end flex-wrap mt-3 pt-3 border-top">
         <div style="flex:1 1 220px;max-width:320px"><label class="form-label" for="inpJenis">Jenis pengeluaran, bila sudah tahu</label><select id="inpJenis" class="form-select" onchange="App.inpJenis(this.value)">${selectOpts(['SPD', 'JP', 'PLSG', 'SKT'].map(j => ({ value: j, label: j + ' · ' + JENIS_NAMA[j] })), st.jenis, { empty: foto ? 'Biarkan dikenali sendiri' : 'Dikenali dari dokumen' })}</select></div>
         <button type="button" class="btn btn-primary ms-auto" onclick="${foto ? 'App.inpBaca()' : 'App.inpReview()'}">${foto ? (aiSiap() ? `Baca ${st.hal.length} halaman` : 'Lanjut mengisi') : 'Periksa isian'} <i class="bi bi-arrow-right" aria-hidden="true"></i></button></div>` : ''}
-    </section>` : `<section class="card-x pad"><div class="grid-3">${[['bi-camera', 'Foto kuitansi', 'Potret dari HP atau pilih berkasnya. Beberapa halaman bisa digabung menjadi satu transaksi.'], ['bi-check2-square', 'Periksa isian', 'Isian yang meragukan diberi tanda kuning beserta alasannya. Nilai dan tanggal selalu perlu dicocokkan.'], ['bi-shield-check', 'Tersimpan datanya saja', 'Foto dan PDF dibuang setelah transaksi disimpan.']].map(x => `<div class="d-flex gap-3"><i class="bi ${x[0]}" style="font-size:1.3rem;color:var(--link)" aria-hidden="true"></i><div><b>${x[1]}</b><div class="small text-muted">${x[2]}</div></div></div>`).join('')}</div></section>`}`;
+      ${!st.hal.length && !st.files.length ? `<ol class="inp-langkah">${[foto ? 'Pilih foto kuitansi, nota, atau faktur' : 'Pilih PDF dari Digika', 'Periksa isiannya, yang meragukan diberi tanda', 'Simpan. Yang disimpan datanya, berkasnya dibuang'].map((x, i) => `<li><b>${i + 1}</b><span>${x}</span></li>`).join('')}</ol>` : ''}
+    </section>${inpSering()}</div><aside class="inp-sisi" aria-label="Catatan Anda">${inpRingkas()}${inpTerakhir()}</aside></div>`;
   const inp = document.getElementById('dzInput'), dz = document.getElementById('dz'), kam = document.getElementById('dzKamera');
   if (!inp) return;
   inp.onchange = () => { App.inpTambah([...inp.files]); inp.value = ''; };
@@ -64,7 +66,40 @@ function renderInput() {
   ['dragleave', 'drop'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.remove('over'); }));
   dz.addEventListener('drop', ev => App.inpTambah([...(ev.dataTransfer.files || [])]));
 }
-App.inpPintu = function (k) { S.state.inp.pintu = k; renderInput(); const b = document.querySelector(`[data-fk="pt-${k}"]`); if (b) b.focus(); };
+/** Pintu yang langsung terbuka: yang terakhir dipakai di perangkat ini. */
+function pintuAwal() { const k = store.get('pintu', ''); return k === 'foto' || k === 'pdf' ? k : aiSiap() ? 'foto' : 'pdf'; }
+/** Transaksi yang dicatat pengguna ini, terbaru di atas. */
+function trxSaya() { const w = ws(), u = S.user; return w ? w.trx.filter(t => t.created_by === u.username).sort((a, b) => cmp(b.created_at, a.created_at)) : []; }
+function inpRingkas() {
+  const l = trxSaya(), h = todayISO(), hari = l.filter(t => String(t.created_at).slice(0, 10) === h), bulan = l.filter(t => String(t.created_at).slice(0, 7) === h.slice(0, 7)), kurang = l.filter(t => t.status_perwab === 'PROSES' && t.status_kelengkapan !== 'LENGKAP').length;
+  const k = (label, n, ket) => `<div><small>${label}</small><b class="angka">${fmtNum(n)}</b><span>${ket}</span></div>`;
+  return `<section class="card-x pad"><h2 class="judul-kartu">Input saya</h2><div class="inp-angka">${k('Hari ini', hari.length, hari.length ? rpShort(sumBy(hari, t => t.nilai)) : 'belum ada')}${k('Bulan ini', bulan.length, bulan.length ? rpShort(sumBy(bulan, t => t.nilai)) : 'belum ada')}${k('Belum lengkap', kurang, kurang ? 'perlu ceklis' : 'aman')}</div>
+    ${kurang ? `<button type="button" class="btn btn-sm btn-outline w-100 mt-3" onclick="App.go('trx-antrian',{mine:true})">Buka antrian kelengkapan</button>` : ''}</section>`;
+}
+/** Lima catatan terakhir. "Pakai lagi" menyalin isinya ke formulir baru, tinggal mengisi register, tanggal, dan nilai. */
+function inpTerakhir() {
+  const saya = trxSaya(), l = (saya.length ? saya : ((ws() || {}).trx || []).slice().sort((a, b) => cmp(b.created_at, a.created_at))).slice(0, 5);
+  return `<section class="card-x"><div class="card-h"><h2 class="judul-kartu">${saya.length ? 'Terakhir Anda catat' : 'Terakhir dicatat'}</h2></div>${l.length ? `<ul class="inp-akhir">${l.map(t => `<li><button type="button" class="ia-buka" onclick="App.trxDetail('${t.id}')"><b class="clamp-2">${esc(t.uraian)}</b><small>${esc(t.jenis)} · ${esc(tglPendek(t.created_at))} · ${rpShort(t.nilai)}</small></button><button type="button" class="btn btn-xs btn-outline" onclick="App.inpSalin('${t.id}')" aria-label="Pakai lagi isian ${attr(t.uraian)}">Pakai lagi</button></li>`).join('')}</ul>` : `<div class="card-b">${emptyState('bi-receipt', 'Belum ada transaksi', 'Yang Anda simpan akan muncul di sini.')}</div>`}</section>`;
+}
+/** Kode anggaran yang paling sering dipakai pengguna ini beserta sisa pagunya. */
+function inpSering() {
+  const d = snap(), n = groupSum(trxSaya().slice(0, 200), t => t.kode_anggaran), l = Object.keys(n).filter(k => k && d.angIdx[k]).sort((a, b) => n[b] - n[a]).slice(0, 4);
+  if (!l.length) return '';
+  const pakai = {}; d.trx.forEach(t => { if (l.indexOf(t.kode) >= 0) pakai[t.kode] = (pakai[t.kode] || 0) + t.nilai; });
+  return `<section class="card-x pad mt-3"><h2 class="judul-kartu mb-1">Mulai dari kode yang sering dipakai</h2><p class="small text-muted mb-3">Formulir manual terbuka dengan kode, tim, dan PIC sudah terisi.</p><div class="inp-kode">${l.map(k => { const a = d.angIdx[k], sisa = a.efektif - (pakai[k] || 0); return `<button type="button" onclick="App.inpKode('${attr(k)}')"><b class="clamp-2">${esc(a.u_akun)}</b><span class="mono">${esc(k)}</span><small class="${sisa < 0 ? 'neg' : ''}">Sisa ${rpShort(sisa)}</small></button>`; }).join('')}</div></section>`;
+}
+function inpMulai(form, pesan) {
+  inpBuang(S.state.inp); S.state.inp = Object.assign(inpBaru(), { pintu: 'manual', langkah: 'periksa', form, sumber: 'MANUAL' });
+  renderInput(); window.scrollTo({ top: 0 }); if (pesan) toast('info', pesan[0], pesan[1]);
+  const el = document.getElementById(form.jenis ? 'tf-no_register' : 'tf-jenis'); if (el) el.focus({ preventScroll: true });
+}
+App.inpKode = function (k) { inpMulai({ jenis: '', kode_anggaran: k }); };
+App.inpSalin = function (id) {
+  const t = ws() && ws().byId[id], o = {}; if (!t) return;
+  ['jenis', 'sub_tag_plsg', 'uraian', 'tempat', 'kode_anggaran', 'penerima', 'nama_penyedia', 'nama_narasumber', 'tim_id', 'pic_id', 'jumlah_pelaksana', 'jumlah_anggota', 'uraian_sk', 'uraian_sk_ringkas', 'no_sk', 'tgl_sk'].forEach(k => { if (t[k]) o[k] = t[k]; });
+  inpMulai(o, ['Isian disalin', 'Lengkapi nomor register, tanggal, dan nilainya.']);
+};
+App.inpPintu = function (k) { S.state.inp.pintu = k; store.set('pintu', k); renderInput(); const b = document.querySelector(`[data-fk="pt-${k}"]`); if (b) b.focus(); };
 App.inpJenis = function (j) { const st = S.state.inp; st.jenis = j; st.files.forEach(f => { if (f.status === 'ok' && f.pages) f.parsed = DigikaParser.parse(f.pages, j || undefined); }); };
 App.inpManual = function () { const st = S.state.inp; Object.assign(st, { pintu: 'manual', langkah: 'periksa', form: { jenis: st.jenis }, status: null, conflicts: null, foto: null, ceklis: {}, catatan: [], sumber: 'MANUAL' }); renderInput(); window.scrollTo({ top: 0 }); };
 /** Kembali memilih cara; isian yang sudah diketik tetap disimpan sampai diganti. */
@@ -265,8 +300,8 @@ App.inpSave = async function () {
 };
 function renderSelesai(st) {
   const t = st.saved, lengkap = t.status_kelengkapan === 'LENGKAP', p = t.pending ? null : pubRowFromTrx(t);
-  document.getElementById('view').innerHTML = `<section class="card-x pad selesai"><span class="k-icon ${t.pending ? 'tone-primary' : 'tone-success'}">${t.pending ? '<span class="spinner-border" aria-hidden="true"></span>' : '<i class="bi bi-check-lg" aria-hidden="true"></i>'}</span>
-    <h2 role="status">${t.pending ? 'Menyimpan…' : 'Transaksi tersimpan'}</h2><p class="mb-1 fw-semibold">${esc(t.uraian)}</p>
-    <p class="text-muted">${t.unregistered || isUnreg(t.no_register) ? 'Nomor register menyusul' : esc(t.no_register || 'Nomor register otomatis')} · <b class="angka">${rpText(t.nilai)}</b>${p ? '<br>' + (lengkap ? 'Berkas lengkap, siap diajukan.' : 'Berkas belum lengkap. Batasnya ' + esc(tglIndo(t.deadline_kelengkapan)) + '.') : '<br>Anda bisa langsung membuka menu lain.'}</p>
+  document.getElementById('view').innerHTML = `<section class="card-x pad selesai"><span class="k-icon ${t.pending ? 'tone-primary' : 'tone-success'}"><i class="bi ${t.pending ? 'bi-send-check' : 'bi-check-lg'}" aria-hidden="true"></i></span>
+    <h2 role="status">${t.pending ? 'Transaksi dicatat' : 'Transaksi tersimpan'}</h2><p class="mb-1 fw-semibold">${esc(t.uraian)}</p>
+    <p class="text-muted">${t.unregistered || isUnreg(t.no_register) ? 'Nomor register menyusul' : esc(t.no_register || 'Nomor register otomatis')} · <b class="angka">${rpText(t.nilai)}</b>${p ? '<br>' + (lengkap ? 'Berkas lengkap, siap diajukan.' : 'Berkas belum lengkap. Batasnya ' + esc(tglIndo(t.deadline_kelengkapan)) + '.') : '<br>Sedang dikirim ke server. Anda bisa langsung input lagi atau membuka menu lain.'}</p>
     <div class="d-flex gap-2 justify-content-center flex-wrap"><button type="button" class="btn btn-primary" onclick="App.inpReset()"><i class="bi bi-plus-lg" aria-hidden="true"></i> Input lagi</button>${p ? `${!lengkap && hasPerm('doc.check') ? `<button type="button" class="btn btn-outline" onclick="App.trxCeklis('${t.id}')">Isi ceklis</button>` : ''}<button type="button" class="btn btn-outline" onclick="App.trxDetail('${t.id}')">Lihat rincian</button>` : ''}</div></section>`;
 }

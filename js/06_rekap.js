@@ -84,10 +84,10 @@ function kesimpulan(r) {
 function tindakan(r, tim) {
   const t = JSON.stringify(tim || '').replace(/"/g, "'");
   return [
-    { k: 'minus', n: r.minus.length, icon: 'bi-graph-down-arrow', tone: 'tone-danger', judul: n => n + ' kode minus', sub: `Perlu tambahan pagu ${rpShort(r.kurangPagu)}`, pendek: 'Kode minus', fn: `App.keAnggaran('minus',${t})` },
-    { k: 'telat', n: r.telat.length, icon: 'bi-alarm', tone: 'kedip', judul: n => n + ' berkas segera proses', sub: `Lewat tenggat, terlama ${r.telatMaks} hari kerja`, pendek: 'Segera proses', fn: `App.keBerkas('SEGERA',${t})` },
-    { k: 'segera', n: r.segera.length, icon: 'bi-hourglass-split', tone: 'tone-due', judul: n => n + ' berkas segera jatuh tempo', sub: `Dalam ${pengingatHari()} hari kerja ke depan`, pendek: 'Jatuh tempo', fn: `App.keBerkas('DUE',${t})` },
-    { k: 'tipis', n: r.tipis.length, icon: 'bi-battery-half', tone: 'tone-warning', judul: n => n + ' kode hampir habis', sub: `Sisa di bawah ${rpShort(Number(S.boot.settings.ambang_sisa_kuning) || 1000000)}`, pendek: 'Hampir habis', fn: `App.keAnggaran('kuning',${t})` }
+    { k: 'minus', n: r.minus.length, icon: 'bi-graph-down-arrow', tone: 'tone-danger', judul: n => n + ' kode minus', sub: `Perlu tambahan pagu ${rpShort(r.kurangPagu)}`, pendek: 'Kode minus', kecil: 'kurang ' + rpShort(r.kurangPagu), fn: `App.keAnggaran('minus',${t})` },
+    { k: 'telat', n: r.telat.length, icon: 'bi-alarm', tone: 'kedip', judul: n => n + ' berkas segera proses', sub: `Lewat tenggat, terlama ${r.telatMaks} hari kerja`, pendek: 'Segera proses', kecil: `terlama ${r.telatMaks} hari`, fn: `App.keBerkas('SEGERA',${t})` },
+    { k: 'segera', n: r.segera.length, icon: 'bi-hourglass-split', tone: 'tone-due', judul: n => n + ' berkas jatuh tempo', sub: `Dalam ${pengingatHari()} hari kerja ke depan`, pendek: 'Jatuh tempo', kecil: `dalam ${pengingatHari()} hari`, fn: `App.keBerkas('DUE',${t})` },
+    { k: 'tipis', n: r.tipis.length, icon: 'bi-battery-half', tone: 'tone-warning', judul: n => n + ' kode hampir habis', sub: `Sisa di bawah ${rpShort(Number(S.boot.settings.ambang_sisa_kuning) || 1000000)}`, pendek: 'Hampir habis', kecil: 'sisa < ' + rpShort(Number(S.boot.settings.ambang_sisa_kuning) || 1000000), fn: `App.keAnggaran('kuning',${t})` }
   ];
 }
 /** Dari dashboard ke daftar: selalu dengan saringan bersih. */
@@ -119,4 +119,47 @@ function sp2dRingkas(d, tim) {
   d.sp2d.rows.forEach(x => { if (!kode[x.kode]) return; t.pagu += Number(x.pagu) || 0; t.lock += Number(x.lock) || 0; t.real += Number(x.real) || 0; t.sisa += Number(x.sisa) || 0; });
   t.pct = pctOf(t.real, t.pagu);
   return t;
+}
+
+/** Berkas yang belum punya SPP, dikelompokkan per tim: yang paling banyak lewat tenggat di atas. */
+function belumSppPerTim(list) {
+  const g = {};
+  list.forEach(t => {
+    if (t.st_perwab !== 'PROSES') return;
+    const k = t.tim || '-', x = g[k] = g[k] || { tim: k, n: 0, rp: 0, telat: 0, maks: 0 }, i = tenggatInfo(t);
+    x.n++; x.rp += t.nilai; if (i && i.level === 'late') { x.telat++; x.maks = Math.max(x.maks, -(i.sisa || 0)); }
+  });
+  return Object.values(g).sort((a, b) => b.telat - a.telat || b.rp - a.rp);
+}
+
+// ── Letak selisih SP2D ──────────────────────────────────────────────────
+/** SAMA PERSIS dengan selisihSp2d di backend/Ai.gs, supaya tabel di layar dan analisis AI selalu sejalan. */
+function selisihSp2d(kode, trx, tglImpor, rp) {
+  const per = {}; trx.forEach(function (t) { (per[t.kode] = per[t.kode] || []).push(t); });
+  const jml = function (l) { return l.reduce(function (a, t) { return a + t.nilai; }, 0); }, sama = function (a, b) { return Math.abs(a - b) < 1; };
+  const l = kode.map(function (k) { return { kode: k.kode, app: k.app, sakti: k.sakti, selisih: Math.round(k.app - k.sakti) }; }).filter(function (k) { return k.selisih !== 0; });
+  l.sort(function (a, b) { return Math.abs(b.selisih) - Math.abs(a.selisih) || (a.kode < b.kode ? -1 : 1); });
+  l.forEach(function (k) {
+    const t = per[k.kode] || [], cair = t.filter(function (x) { return x.st === 'SP2D'; }), spp = t.filter(function (x) { return x.st === 'SPP'; }), proses = t.filter(function (x) { return x.st !== 'SP2D' && x.st !== 'SPP'; });
+    const lawan = l.filter(function (x) { return x !== k && sama(x.selisih, -k.selisih); })[0], butuh = Math.abs(k.selisih);
+    const isi = function (jenis, teks, reg) { k.jenis = jenis; k.teks = teks; k.reg = reg || ''; };
+    if (k.selisih < 0) {
+      const pas = spp.concat(proses).filter(function (x) { return sama(x.nilai, butuh); });
+      if (pas.length === 1) return isi('BELUM_DITANDAI', 'Berkas ' + pas[0].reg + ' nilainya sama persis dan belum ditandai SP2D', pas[0].reg);
+      if (spp.length && sama(jml(spp), butuh)) return isi('BELUM_DITANDAI', spp.length + ' berkas berstatus SPP jumlahnya sama persis, kemungkinan SP2D-nya sudah terbit');
+      if (lawan) return isi('TERTUKAR', 'Nilainya sama dengan selisih di ' + lawan.kode + ', kemungkinan salah kode', lawan.kode);
+      if (spp.length) return isi('CEK_SPP', spp.length + ' berkas masih SPP senilai ' + rp(jml(spp)) + ', cek apakah SP2D-nya sudah terbit');
+      if (proses.length) return isi('CEK_PROSES', proses.length + ' berkas masih proses senilai ' + rp(jml(proses)) + ', cek statusnya');
+      return isi('BELUM_DICATAT', 'Tidak ada berkas yang cocok di aplikasi, kemungkinan belum dicatat');
+    }
+    const baru = cair.filter(function (x) { return tglImpor && x.tgl_sp2d && x.tgl_sp2d > tglImpor; });
+    if (baru.length && sama(jml(baru), butuh)) return isi('LEBIH_BARU', baru.length + ' SP2D terbit setelah laporan SAKTI diimpor, selisihnya wajar');
+    const pas = cair.filter(function (x) { return sama(x.nilai, butuh); });
+    if (lawan) return isi('TERTUKAR', 'Nilainya sama dengan selisih di ' + lawan.kode + ', kemungkinan salah kode', lawan.kode);
+    if (pas.length === 1) return isi('TIDAK_DI_SAKTI', 'Berkas ' + pas[0].reg + ' nilainya sama persis, cek apakah SP2D-nya benar sudah terbit', pas[0].reg);
+    if (baru.length) return isi('LEBIH_BARU', baru.length + ' SP2D terbit setelah laporan SAKTI diimpor senilai ' + rp(jml(baru)) + ', sisanya perlu dicek');
+    if (!k.sakti) return isi('TIDAK_DI_SAKTI', 'Belum ada realisasi di SAKTI, cek status ' + cair.length + ' berkas ini');
+    return isi('CEK_NILAI', cair.length + ' berkas sudah SP2D, cek nilai bruto dan statusnya');
+  });
+  return l;
 }

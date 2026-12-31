@@ -10,7 +10,7 @@
 
 const App = window.App = {};
 const CONFIG = window.SPJKU_CONFIG || {};
-const APP_BUILD = '3.0.0';
+const APP_BUILD = '3.1.0';
 
 const S = {
   boot: { settings: {} },   // diisi dari pub.bootstrap saat layar pemuatan
@@ -238,7 +238,7 @@ window.SPJKU_PERF = {
 };
 
 /** Aksi baca (aman diulang & digabung). */
-const READ_RE = /^(ping|multi|sync|map\.(list|pratinjau)|notif\.(kontakList|pratinjau|riwayat)|sistem\.rahasiaInfo|v2\.pindai|pub\.(bootstrap|snapshot)|auth\.me|trx\.(list|get|extra|fileData)|batch\.(list|file)|ws\.(users|summary)|sp2d\.history|adm\.(users\.list|roles\.get|master\.get|ang\.list|ta\.list|backup\.list|settings\.get|log\.list|system\.info))$/;
+const READ_RE = /^(ping|multi|sync|map\.(list|pratinjau)|notif\.(kontakList|pratinjau|riwayat)|sistem\.rahasiaInfo|ai\.(list|model)|v2\.pindai|pub\.(bootstrap|snapshot)|auth\.me|trx\.(list|get|extra|fileData)|batch\.(list|file)|ws\.(users|summary)|sp2d\.history|adm\.(users\.list|roles\.get|master\.get|ang\.list|ta\.list|backup\.list|settings\.get|log\.list|system\.info))$/;
 function isReadAction(a) { return READ_RE.test(a); }
 /** Galat sementara dari layanan Google (layak dicoba ulang otomatis). */
 function isTransient(err) {
@@ -249,7 +249,7 @@ function isTransient(err) {
 const INFLIGHT = {};
 let WRITE_EPOCH = 0, WRITE_JALAN = 0;
 /** Aksi tulis yang memanggil layanan luar / membuat berkas: tidak diulang otomatis saat jaringan putus. */
-const SEKALI_RE = /^(auth\.|trx\.bacaAi|dash\.analisis|batch\.buatBerkas|adm\.backup\.|adm\.ta\.archive|libur\.sync|notif\.(uji|ulangi)|sistem\.|ang\.exportSheet|sp2d\.(begin|chunk)|adm\.system\.)/;
+const SEKALI_RE = /^(auth\.|trx\.bacaAi|dash\.analisis|gap\.analisis|ai\.(uji|kunci|simpan|hapus)|batch\.buatBerkas|adm\.backup\.|adm\.ta\.archive|libur\.sync|notif\.(uji|ulangi)|sistem\.|ang\.exportSheet|sp2d\.(begin|chunk)|adm\.system\.)/;
 function ridBaru() { try { return crypto.randomUUID(); } catch (e) { return uid() + uid() + Date.now().toString(36); } }
 
 function apiUrl() { return String(CONFIG.GAS_URL || '').trim(); }
@@ -541,28 +541,74 @@ function ingatFokus() {
   const a = document.activeElement; if (!a || a === document.body) return () => {};
   const id = a.id, buka = a.dataset ? a.dataset.buka : '', oc = a.getAttribute('onclick');
   return () => {
-    if (document.querySelector('.modal.show, .offcanvas.show')) return;
+    if (document.querySelector('.modal.show')) return;
     const kini = document.activeElement; if (kini && kini !== document.body && document.contains(kini)) return;
     let e = document.contains(a) ? a : id ? document.getElementById(id) : buka ? document.querySelector(`[data-buka="${CSS.escape(buka)}"]`) : oc ? [...document.querySelectorAll('#view [onclick], .topbar [onclick], #sidebar [onclick]')].find(x => x.getAttribute('onclick') === oc) : null;
     if (e) e.focus({ preventScroll: true });
   };
 }
+/**
+ * Panel rincian di tengah layar (laptop) atau selembar penuh dari bawah (HP).
+ * o: {title, icon, body, kaki (html tombol bawah), kecil (lebar 540px), nav: {i, n, ke(arah)} → tombol sebelumnya/berikutnya}
+ */
 function drawer(o) {
   const id = uid(), pulang = ingatFokus();
   const wrap = document.createElement('div');
-  wrap.innerHTML = `<div class="offcanvas offcanvas-end" tabindex="-1" id="${id}" aria-labelledby="${id}-t">
-    <div class="offcanvas-header"><h5 class="offcanvas-title" id="${id}-t">${o.icon ? `<i class="bi ${o.icon} text-primary me-2"></i>` : ''}${esc(o.title || '')}</h5>
-    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup"></button></div>
-    <div class="offcanvas-body p-0"></div></div>`;
-  const el = wrap.firstElementChild;
+  wrap.innerHTML = `<div class="modal fade panel-t ${o.kecil ? 'kecil' : ''}" id="${id}" tabindex="-1" aria-labelledby="${id}-t" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="${id}-t">${o.icon ? `<i class="bi ${o.icon} text-primary" aria-hidden="true"></i>` : ''}<span>${esc(o.title || '')}</span></h5><div class="pt-nav"></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+      <div class="modal-body p-0" tabindex="0" role="region" aria-label="Isi ${attr(o.title || 'rincian')}"></div><div class="modal-footer pt-kaki"></div></div></div></div>`;
+  const el = wrap.firstElementChild, body = el.querySelector('.modal-body'), kaki = el.querySelector('.pt-kaki'), nav = el.querySelector('.pt-nav');
   document.getElementById('modalRoot').appendChild(el);
-  const body = el.querySelector('.offcanvas-body');
-  body.innerHTML = o.body || '';
-  const oc = window.bootstrap ? new bootstrap.Offcanvas(el) : lightOverlay(el, 'offcanvas');
-  el.addEventListener('hidden.bs.offcanvas', () => { if (o.onHide) o.onHide(); el.remove(); pulang(); });
-  oc.show();
-  return { el, body, hide: () => oc.hide() };
+  const bs = window.bootstrap ? new bootstrap.Modal(el) : lightOverlay(el, 'modal');
+  let tampil = false, tunda = false;
+  const c = {
+    el, body,
+    hide: () => { if (tampil || !window.bootstrap) bs.hide(); else tunda = true; },
+    isi(x) { body.innerHTML = x.body || ''; kaki.innerHTML = x.kaki || ''; kaki.classList.toggle('d-none', !x.kaki); c.arah(x.nav); },
+    /** Tombol sebelumnya dan berikutnya: menelusuri daftar tanpa menutup jendela. */
+    arah(n) {
+      c.nav = n && n.n > 1 ? n : null;
+      nav.innerHTML = c.nav ? `<button type="button" class="buka" data-arah="-1" ${n.i <= 0 ? 'disabled' : ''} aria-label="Berkas sebelumnya" title="Sebelumnya (panah kiri)"><i class="bi bi-chevron-left" aria-hidden="true"></i></button><span class="angka">${fmtNum(n.i + 1)} dari ${fmtNum(n.n)}</span><button type="button" class="buka" data-arah="1" ${n.i >= n.n - 1 ? 'disabled' : ''} aria-label="Berkas berikutnya" title="Berikutnya (panah kanan)"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>` : '';
+    }
+  };
+  c.isi(o);
+  nav.addEventListener('click', (e) => { const b = e.target.closest('[data-arah]'); if (b && !b.disabled && c.nav) { const a = Number(b.dataset.arah); c.nav.ke(a); const lagi = nav.querySelector(`[data-arah="${a}"]:not(:disabled)`) || nav.querySelector('[data-arah]:not(:disabled)'); if (lagi) lagi.focus(); } });
+  el.addEventListener('keydown', (e) => { if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !c.nav || e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; const a = e.key === 'ArrowLeft' ? -1 : 1, k = c.nav.i + a; if (k >= 0 && k < c.nav.n) { e.preventDefault(); c.nav.ke(a); } });
+  el.addEventListener('shown.bs.modal', () => { tampil = true; if (tunda) bs.hide(); });
+  el.addEventListener('hidden.bs.modal', () => { if (o.onHide) o.onHide(); el.remove(); pulang(); });
+  bs.show();
+  return c;
 }
+// Jendela bertumpuk (rincian → ubah → konfirmasi): yang baru selalu di atas dan yang lama ikut meredup.
+document.addEventListener('show.bs.modal', (e) => {
+  const n = document.querySelectorAll('.modal.show').length;
+  e.target.style.zIndex = n ? 1055 + n * 10 : '';
+  if (n) setTimeout(() => { const b = [...document.querySelectorAll('.modal-backdrop')].pop(); if (b) b.style.zIndex = 1054 + n * 10; }, 0);
+});
+document.addEventListener('hidden.bs.modal', () => { if (document.querySelector('.modal.show')) document.body.classList.add('modal-open'); });
+
+// ── Keterangan kecil saat simbol disorot, difokus, atau disentuh: <… data-tip="1 akun minus"> ──
+const Tip = {
+  el: null, dari: null,
+  buka(t) {
+    if (this.dari === t) return;
+    this.tutup(); this.dari = t;
+    const d = this.el = document.createElement('div'); d.className = 'tip-app'; d.setAttribute('aria-hidden', 'true'); d.textContent = t.dataset.tip;
+    document.body.appendChild(d);
+    const r = t.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, atas = r.top - h - 8;
+    d.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+    d.style.top = (atas > 6 ? atas : r.bottom + 8) + 'px';
+  },
+  tutup() { if (this.el) this.el.remove(); this.el = this.dari = null; }
+};
+document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const t = e.target.closest && e.target.closest('[data-tip]'); if (t) Tip.buka(t); else if (Tip.el && document.activeElement !== Tip.dari) Tip.tutup(); });
+document.addEventListener('focusin', (e) => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t && t === e.target) Tip.buka(t); else Tip.tutup(); });
+document.addEventListener('focusout', () => Tip.tutup());
+document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') return; const t = e.target.closest && e.target.closest('[data-tip]'); if (t && t !== Tip.dari) Tip.buka(t); else Tip.tutup(); });
+document.addEventListener('scroll', () => Tip.tutup(), true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') Tip.tutup(); }, true);
 
 // ── Unduh, pratinjau, salin ──────────────────────────────────────────
 function b64ToBlob(b64, mime) {

@@ -145,7 +145,7 @@ function sisaSetelah(o) {
 async function setujuMinus(o) {
   const s = sisaSetelah(o);
   if (s === null || s >= 0) return true;
-  return confirmDialog({ title: 'Kode ini akan minus', message: `Setelah disimpan, sisa ${o.kode_anggaran} menjadi ${rpText(s)}. Transaksi tetap bisa disimpan, tetapi pagunya perlu direvisi.`, confirmText: 'Tetap simpan' });
+  return confirmDialog({ title: 'Kode ini akan minus', message: `Setelah disimpan, sisa ${o.kode_anggaran} menjadi ${rpText(s)}. Transaksi tetap bisa disimpan, tetapi pagunya perlu direvisi.`, confirmText: 'Tetap simpan', early: true });
 }
 
 // ── Interaksi formulir ────────────────────────────────────────────────
@@ -212,43 +212,61 @@ function mountTrxForm(holderId, t, opts) {
   App.tfKode(opts.id || 'tf');
 }
 
-// ── Rincian transaksi (panel) ─────────────────────────────────────────
+// ── Rincian transaksi (di tengah layar, dua kolom) ───────────────────
+/** Kepala rincian: penanda, judul, keterangan, nilai, dan tahapnya. */
+function rcKepala(o) {
+  return `<div class="rc-kepala"><div class="min-w-0"><div class="rc-tanda">${o.tanda}</div><h3>${esc(o.judul)}</h3><p>${o.sub}</p></div><div class="rc-nilai"><small>Nilai</small>${rpText(o.nilai)}</div>${o.langkah ? `<div class="rc-langkah">${o.langkah}</div>` : ''}</div>`;
+}
+/** Urutan baris yang sedang tampil di halaman, untuk tombol sebelumnya dan berikutnya. */
+function navDaftar(id, buka) {
+  const l = [...new Set([...document.querySelectorAll('#view [data-k]')].map(e => e.dataset.k))], i = l.indexOf(id);
+  return i < 0 || l.length < 2 ? null : { i, n: l.length, ke: (a) => { if (l[i + a]) buka(l[i + a]); } };
+}
+/** Satu jendela rincian dipakai bergantian: menelusuri daftar tidak membuka jendela baru. */
+let RC = null;
+function tampilRincian(isi, id) {
+  const atas = [...document.querySelectorAll('.modal.show')].pop();
+  if (RC && atas === RC.el && RC.nav && isi.nav) { RC.isi(isi); RC.body.scrollTop = 0; RC.el.querySelector('.modal-title span').textContent = isi.title; }
+  else RC = drawer(isi);
+  RC.el.dataset.trx = id || '';
+  return RC;
+}
 /** Tampil SEKETIKA dari data di perangkat; riwayat perubahan dimuat menyusul (aksi ringan trx.extra). */
 S.extra = {};
+function trxDetailIsi(t, extra) {
+  const edit = hasPerm('trx.edit') && (!t.terkunci || hasPerm('trx.edit_locked')), ck = hasPerm('doc.check') && t.status_perwab === 'PROSES', st = hasPerm('perwab.status') && (t.status_perwab !== 'PROSES' || t.status_kelengkapan === 'LENGKAP'), b = (cls, icon, teks, fn) => `<button type="button" class="btn ${cls}" onclick="${fn}"><i class="bi ${icon}" aria-hidden="true"></i> ${teks}</button>`;
+  return { title: 'Rincian transaksi', icon: 'bi-receipt', body: trxDetailHtml(t, extra),
+    kaki: `${st ? b('btn-ghost me-auto', 'bi-patch-check', 'Status SPP/SP2D', `App.trxStatus(['${t.id}'])`) : ''}${ck ? b('btn-outline', 'bi-ui-checks', 'Ceklis', `App.trxCeklis('${t.id}')`) : ''}${edit ? b('btn-primary', 'bi-pencil', 'Ubah', `App.trxEdit('${t.id}')`) : ''}`,
+    nav: navDaftar(t.id, k => App.trxDetail(k)) };
+}
 function trxDetailHtml(t, extra) {
   const kv = (k, v) => v === '' || v === null || v === undefined ? '' : `<dt>${esc(FIELD_LABEL[k] || k)}</dt><dd>${v}</dd>`;
   const SRC = { OTOMATIS: 'PDF Digika', MANUAL: 'Diisi manual', MIGRASI: 'Data lama', FOTO: 'Foto kuitansi', AI: 'Foto kuitansi' };
   const batch = t.batch_id ? ((ws() || {}).batches || []).find(b => b.batch_id === t.batch_id) || (extra && extra.batch) || null : null;
   const p = pubRowFromTrx(t), i = tenggatInfo(p), req = M.wajib(t.jenis), brg = jsonParseSafe(t.rincian_barang, []) || [], a = (snap() || { angIdx: {} }).angIdx[t.kode_anggaran] || {};
-  const edit = hasPerm('trx.edit') && (!t.terkunci || hasPerm('trx.edit_locked')), ck = hasPerm('doc.check') && t.status_perwab === 'PROSES';
-  return `<div class="p-3 border-bottom">
-      <div class="d-flex gap-2 align-items-center flex-wrap mb-2">${flagBadge(p)}${tahapTrx(p)}${t.terkunci ? badge('neutral', 'Terkunci', { icon: 'bi-lock-fill' }) : ''}</div>
-      <div class="fw-bold" style="font-size:1.0625rem;line-height:1.4">${esc(t.uraian)}</div>
-      <div class="small text-muted mt-1">${regTeks(t.no_register)} · ${esc(M.jenisNama(t.jenis))}${t.sub_tag_plsg ? ', ' + esc(M.subTag[t.sub_tag_plsg]) : ''}</div>
-      <div class="d-flex justify-content-between align-items-end mt-2 gap-2"><span class="small text-muted">${esc(tglRentang(t.tgl_mulai, t.tgl_selesai))}${t.tempat ? '<br>' + esc(t.tempat) : ''}</span><span class="fw-bold angka" style="font-size:1.375rem">${rpText(t.nilai)}</span></div>
-      <div class="mt-3">${stepperHtml(p, true)}</div>
-      ${edit || ck ? `<div class="d-flex gap-2 mt-3 flex-wrap no-print">${edit ? `<button type="button" class="btn btn-sm btn-primary" onclick="App.trxEdit('${t.id}')"><i class="bi bi-pencil" aria-hidden="true"></i> Ubah</button>` : ''}${ck ? `<button type="button" class="btn btn-sm btn-outline" onclick="App.trxCeklis('${t.id}')"><i class="bi bi-ui-checks" aria-hidden="true"></i> Ceklis</button>` : ''}${hasPerm('trx.tag_method') && t.status_perwab === 'PROSES' && !t.batch_id && t.status_kelengkapan === 'LENGKAP' ? `<button type="button" class="btn btn-sm btn-outline" onclick="App.trxMetode(['${t.id}'])"><i class="bi bi-tag" aria-hidden="true"></i> Tag metode</button>` : ''}</div>` : ''}</div>
-    <div class="p-3 border-bottom"><h3 class="judul-kartu mb-2">Kelengkapan berkas</h3>
-      ${i ? `<p class="small text-muted mb-2">${i.kind === 'KELENGKAPAN' ? 'Harus lengkap' : 'Harus diajukan'} paling lambat ${esc(tglIndo(i.dl))}${i.sisa < 0 ? ', lewat ' + (-i.sisa) + ' hari kerja' : ''}.</p>` : ''}
-      ${req.length ? `<div class="dok-pilih">${req.map(d => { const ada = t['dok_' + d] === true; return `<span class="dok-c ${ada ? 'ada' : ''}"><i class="bi ${ada ? 'bi-check-circle-fill' : 'bi-dash-circle'}" aria-hidden="true"></i>${esc(M.dokNama(d))}<span class="visually-hidden">${ada ? ' sudah ada' : ' belum ada'}</span></span>`; }).join('')}</div>` : '<p class="small text-muted mb-0">Jenis ini tidak punya dokumen wajib.</p>'}</div>
-    <div class="p-3 border-bottom"><h3 class="judul-kartu mb-2">Anggaran dan pengajuan</h3><dl class="kv mb-0">
-      ${kv('kode_anggaran', `<span class="mono">${esc(t.kode_anggaran || 'belum diisi')}</span>${a.u_akun ? `<div class="cell-sub">${esc(a.u_akun)}</div>` : ''}`)}${kv('tim_id', t.klasifikasi === 'OPS' && !t.tim_id ? 'Ops, tanpa tim' : chipTim(t.tim_id) + (t.pic_id ? ' ' + esc(M.picKode(t.pic_id)) : ''))}${kv('pic_keuangan', esc(M.picKeuNama(t) || '–'))}
-      ${kv('metode', t.metode_perwab ? esc(M.metodeNama(t.metode_perwab)) : '<span class="text-muted">belum ditag</span>')}${kv('batch', batch ? esc(batch.label) + ' ' + tahapBadge({ tahap: batch.tahap || (batch.status === 'DIBATALKAN' ? 'DIBATALKAN' : batch.status === 'DRAFT' ? 'DRAFT' : 'INPUT_SAKTI') }) : (t.label_batch ? esc(t.label_batch) : ''))}
-      ${kv('no_spp', t.no_spp ? esc(t.no_spp) : (t.batch_id ? '<span class="text-muted">belum diisi</span>' : ''))}${kv('tgl_sp2d', t.tgl_sp2d ? esc(tglIndo(t.tgl_sp2d)) : (t.status_perwab === 'SPP' ? '<span class="text-muted">menunggu SP2D</span>' : ''))}
-      ${kv('no_sp2d', t.no_sp2d ? esc(t.no_sp2d) : (t.flag_no_sp2d ? '<span class="neg">belum diisi</span>' : ''))}${kv('tgl_tf', t.tgl_tf ? esc(tglIndo(t.tgl_tf)) + (t.tf_by ? ` <span class="cell-sub">dicatat ${esc(t.tf_by)}</span>` : '') : (t.status_perwab === 'SP2D' ? '<span class="text-muted">menunggu Bendahara</span>' : ''))}</dl></div>
-    <div class="p-3 border-bottom"><h3 class="judul-kartu mb-2">Data transaksi</h3><dl class="kv mb-0">
+  return `${rcKepala({ tanda: `${flagBadge(p)}${tahapTrx(p)}${t.terkunci ? badge('neutral', 'Terkunci', { icon: 'bi-lock-fill' }) : ''}`, judul: t.uraian,
+    sub: `${regTeks(t.no_register)} · ${esc(M.jenisNama(t.jenis))}${t.sub_tag_plsg ? ', ' + esc(M.subTag[t.sub_tag_plsg]) : ''}<br>${esc(tglRentang(t.tgl_mulai, t.tgl_selesai))}${t.tempat ? ', ' + esc(t.tempat) : ''}`, nilai: t.nilai, langkah: stepperHtml(p, true) })}
+    <div class="rc-2"><div class="rc-k">
+      <section><h4>Kelengkapan berkas</h4>${i ? `<p class="rc-ket">${i.kind === 'KELENGKAPAN' ? 'Harus lengkap' : 'Harus diajukan'} paling lambat ${esc(tglIndo(i.dl))}${i.sisa < 0 ? ', lewat ' + (-i.sisa) + ' hari kerja' : ''}.</p>` : ''}
+        ${req.length ? `<div class="dok-pilih">${req.map(d => { const ada = t['dok_' + d] === true; return `<span class="dok-c ${ada ? 'ada' : ''}"><i class="bi ${ada ? 'bi-check-circle-fill' : 'bi-dash-circle'}" aria-hidden="true"></i>${esc(M.dokNama(d))}<span class="visually-hidden">${ada ? ' sudah ada' : ' belum ada'}</span></span>`; }).join('')}</div>` : '<p class="rc-ket mb-0">Tidak ada dokumen wajib.</p>'}</section>
+      <section><h4>Data transaksi</h4><dl class="kv mb-0">
       ${kv('penerima', esc(t.penerima))}${kv('nama_narasumber', esc(t.nama_narasumber))}${kv('nama_penyedia', esc(t.nama_penyedia))}${kv('jumlah_pelaksana', t.jumlah_pelaksana || '')}${kv('no_st', esc(t.no_st))}${kv('tgl_st', esc(tglIndo(t.tgl_st)))}${kv('no_sk', esc(t.no_sk))}${kv('tgl_sk', esc(tglIndo(t.tgl_sk)))}
       ${kv('uraian_sk_ringkas', esc(t.uraian_sk_ringkas))}${kv('bulan_pembayaran', t.bulan_pembayaran ? esc(bulanNama(t.bulan_pembayaran)) + ' ' + t.tahun_pembayaran : '')}${kv('no_kuitansi', esc(t.no_kuitansi))}${kv('tgl_kuitansi', esc(tglIndo(t.tgl_kuitansi)))}
       ${kv('rincian_barang', brg.map(b => `${esc(b.nama)}, ${esc(String(b.jumlah).replace('.', ','))} ${esc(b.satuan || '')} <span class="cell-sub">${rpText(b.total)}</span>`).join('<br>'))}
       ${kv('pajak', t.pajak ? PAJAK.filter(k => Number(t[k])).map(k => FIELD_LABEL[k] + ' ' + rpText(t[k])).join('<br>') : '')}${kv('nilai_bersih', t.pajak ? rpText(t.nilai_bersih) : '')}${kv('catatan', esc(t.catatan))}
-      ${kv('sumber', esc(SRC[t.sumber_input] || t.sumber_input))}${kv('dibuat', esc(tglPendek(t.created_at)) + ' oleh ' + esc(t.created_by))}${kv('diubah', esc(tglPendek(t.updated_at)) + ' oleh ' + esc(t.updated_by))}</dl></div>
-    <div class="p-3" data-extra="${attr(t.id)}">${trxExtraHtml(extra)}</div>`;
+      ${kv('sumber', esc(SRC[t.sumber_input] || t.sumber_input))}${kv('dibuat', esc(tglPendek(t.created_at)) + ' oleh ' + esc(t.created_by))}${kv('diubah', esc(tglPendek(t.updated_at)) + ' oleh ' + esc(t.updated_by))}</dl></section></div>
+    <div class="rc-k"><section><h4>Anggaran dan pengajuan</h4><dl class="kv mb-0">
+      ${kv('kode_anggaran', `<span class="mono">${esc(t.kode_anggaran || 'belum diisi')}</span>${a.u_akun ? `<div class="cell-sub">${esc(a.u_akun)}</div>` : ''}`)}${kv('tim_id', t.klasifikasi === 'OPS' && !t.tim_id ? 'Ops, tanpa tim' : chipTim(t.tim_id) + (t.pic_id ? ' ' + esc(M.picKode(t.pic_id)) : ''))}${kv('pic_keuangan', esc(M.picKeuNama(t) || '–'))}
+      ${kv('metode', t.metode_perwab ? esc(M.metodeNama(t.metode_perwab)) : '<span class="text-muted">belum ditag</span>')}${kv('batch', batch ? esc(batch.label) + ' ' + tahapBadge({ tahap: batch.tahap || (batch.status === 'DIBATALKAN' ? 'DIBATALKAN' : batch.status === 'DRAFT' ? 'DRAFT' : 'INPUT_SAKTI') }) : (t.label_batch ? esc(t.label_batch) : ''))}
+      ${kv('no_spp', t.no_spp ? esc(t.no_spp) : (t.batch_id ? '<span class="text-muted">belum diisi</span>' : ''))}${kv('tgl_sp2d', t.tgl_sp2d ? esc(tglIndo(t.tgl_sp2d)) : (t.status_perwab === 'SPP' ? '<span class="text-muted">menunggu SP2D</span>' : ''))}
+      ${kv('no_sp2d', t.no_sp2d ? esc(t.no_sp2d) : (t.flag_no_sp2d ? '<span class="neg">belum diisi</span>' : ''))}${kv('tgl_tf', t.tgl_tf ? esc(tglIndo(t.tgl_tf)) + (t.tf_by ? ` <span class="cell-sub">dicatat ${esc(t.tf_by)}</span>` : '') : (t.status_perwab === 'SP2D' ? '<span class="text-muted">menunggu Bendahara</span>' : ''))}</dl></section>
+      <section data-extra="${attr(t.id)}">${trxExtraHtml(extra)}</section></div></div>`;
 }
 function trxExtraHtml(x) {
-  const judul = '<h3 class="judul-kartu mb-2">Riwayat perubahan</h3>';
+  const judul = '<h4>Riwayat perubahan</h4>';
   if (!x) return judul + '<div class="sk sk-line"></div><div class="sk sk-line" style="width:60%"></div>';
   if (x.error) return judul + `<p class="small text-muted mb-0">Riwayat belum dapat dimuat. <button type="button" class="btn btn-xs btn-outline" onclick="App.trxExtraReload('${attr(x.id)}')">Coba lagi</button></p>`;
-  return `${(x.files || []).length ? `<h3 class="judul-kartu mb-2">Berkas lama</h3><div class="file-list mb-3">${x.files.map(f => `<div class="file-item"><i class="bi ${/pdf/.test(f.mime) ? 'bi-file-earmark-pdf' : 'bi-image'}" aria-hidden="true"></i><div class="fi-meta ellipsis">${esc(f.name)}</div><button type="button" class="btn btn-sm btn-outline" onclick="App.fileView('${f.id}')">Lihat</button></div>`).join('')}</div>` : ''}
+  return `${(x.files || []).length ? `<h4>Berkas lama</h4><div class="file-list mb-3">${x.files.map(f => `<div class="file-item"><i class="bi ${/pdf/.test(f.mime) ? 'bi-file-earmark-pdf' : 'bi-image'}" aria-hidden="true"></i><div class="fi-meta ellipsis">${esc(f.name)}</div><button type="button" class="btn btn-sm btn-outline" onclick="App.fileView('${f.id}')">Lihat</button></div>`).join('')}</div>` : ''}
       ${judul}${(x.logs || []).length ? `<ul class="timeline mb-0">${x.logs.map(l => `<li><div class="tl-t">${esc(l.ringkasan)}</div><div class="tl-s">${esc(l.username)} · ${esc(tglPendek(l.ts))} ${esc(String(l.ts).slice(11, 16))}</div>${logDiffHtml(l)}</li>`).join('')}</ul>` : '<p class="text-muted small mb-0">Belum ada perubahan.</p>'}`;
 }
 /** Ambil riwayat & berkas (backend v2.1: trx.extra; versi lama: trx.get). */
@@ -271,7 +289,7 @@ App.trxExtraReload = function (id) { delete S.extra[id]; paintTrxExtra(id); fetc
 function repaintTrxDetail(id, localOnly) {
   const t = ws() && ws().byId[id];
   if (!t) return;
-  document.querySelectorAll(`.offcanvas[data-trx="${id}"] .offcanvas-body`).forEach(b => { b.innerHTML = trxDetailHtml(t, S.extra[id] || null); });
+  if (RC && RC.el.dataset.trx === id) { const y = RC.body.scrollTop; RC.isi(trxDetailIsi(t, S.extra[id] || null)); RC.body.scrollTop = y; }
   if (localOnly) return;
   delete S.extra[id];
   App.trxExtraReload(id);
@@ -279,22 +297,25 @@ function repaintTrxDetail(id, localOnly) {
 App.trxDetail = async function (id) {
   if (!isLogged() || !hasPerm('view.sensitive')) return;
   let t = ws() && ws().byId[id];
-  const dr = drawer({ title: 'Rincian transaksi', icon: 'bi-receipt', body: t ? trxDetailHtml(t, S.extra[id] || null) : `<div class="p-3">${inlineLoader('Memuat rincian transaksi…', 'none')}${'<div class="sk sk-line"></div>'.repeat(8)}</div>` });
-  dr.el.dataset.trx = id;
+  const dr = tampilRincian(t ? trxDetailIsi(t, S.extra[id] || null) : { title: 'Rincian transaksi', icon: 'bi-receipt', body: `<div class="p-4">${inlineLoader('Memuat rincian transaksi…', 'none')}${'<div class="sk sk-line"></div>'.repeat(6)}</div>` }, id);
+  const masih = () => dr.el.dataset.trx === id && document.contains(dr.el);
   if (!t) {
     try {
       const r = await apiT('trx.get', { id });
       t = enrichTrx(r.trx); wsUpsert(t);
       S.extra[id] = { id, logs: r.logs, files: r.files, batch: r.batch };
-      dr.body.innerHTML = trxDetailHtml(t, S.extra[id]);
-    } catch (e) { dr.hide(); }
+      if (masih()) dr.isi(trxDetailIsi(t, S.extra[id]));
+    } catch (e) { if (masih()) dr.hide(); }
     return;
   }
+  // Riwayat diambil begitu berhenti di satu berkas (tidak untuk setiap berkas yang dilewati)
+  await new Promise(r => setTimeout(r, dr.nav ? 250 : 0));
+  if (!masih() || (S.extra[id] && !S.extra[id].error && Number(S.extra[id].versi) === Number(t.versi))) return;
   const x = await fetchTrxExtra(id);
   S.extra[id] = x;
   if (x.versi !== undefined && Number(x.versi) > Number(t.versi)) {
     // Data di server lebih baru (diubah pengguna lain) → segarkan rincian
-    try { const r = await api('trx.get', { id }, { silent: true }); wsUpsert(enrichTrx(r.trx)); dr.body.innerHTML = trxDetailHtml(ws().byId[id], x); return; } catch (e) { /* tetap tampilkan data lokal */ }
+    try { const r = await api('trx.get', { id }, { silent: true }); wsUpsert(enrichTrx(r.trx)); if (masih()) dr.isi(trxDetailIsi(ws().byId[id], x)); return; } catch (e) { /* tetap tampilkan data lokal */ }
   }
   paintTrxExtra(id);
 };
@@ -351,7 +372,6 @@ function saveTrxOptimistic(id, o, alasan, asal) {
     Saving.done();
     S.verKita(r.trx);
     afterWrite({ rows: [r.trx], rerender: true });
-    toast('success', 'Perubahan disimpan', isUnreg(r.trx.no_register) ? '' : r.trx.no_register);
   }, (e) => {
     Saving.done(false);
     rowsRestore(before);
@@ -385,11 +405,10 @@ App.trxCeklis = async function (id) {
   const w = await loadWs(), t = w && w.byId[id];
   if (!t) return;
   const req = M.wajib(t.jenis), i = tenggatInfo(Object.assign({}, pubRowFromTrx(t), { diajukan: 0 })), versi = t.versi;
-  const dr = drawer({ title: 'Ceklis kelengkapan', icon: 'bi-ui-checks', body: `<div class="p-3">
+  const dr = drawer({ title: 'Ceklis kelengkapan', icon: 'bi-ui-checks', kecil: true, body: `<div class="p-3 px-4">
     <div class="fw-bold mb-1">${esc(t.uraian)}</div><div class="small text-muted mb-3">${regTeks(t.no_register)}${i ? ` · batas ${i.kind === 'KELENGKAPAN' ? 'lengkap' : 'ajukan'} ${esc(tglIndo(i.dl))}` : ''} ${flagBadge(pubRowFromTrx(t))}</div>
     <div class="d-grid gap-2" id="ckList">${req.map(d => `<label class="file-item" style="cursor:pointer;min-height:48px"><input type="checkbox" class="form-check-input m-0" id="ck-${d}" ${t['dok_' + d] === true ? 'checked' : ''}><span class="fi-meta">${esc(M.dokNama(d))}</span></label>`).join('') || '<p class="text-muted">Jenis ini tidak punya dokumen wajib.</p>'}</div>
-    ${req.length ? '<button type="button" class="btn btn-sm btn-ghost mt-2" id="ckSemua">Centang semua</button>' : ''}<div class="mt-3" id="ckRes" aria-live="polite"></div></div>
-  <div class="sticky-actions"><button type="button" class="btn btn-outline" data-bs-dismiss="offcanvas">Batal</button><button type="button" class="btn btn-primary" id="ckSave">Simpan ceklis</button></div>` });
+    ${req.length ? '<button type="button" class="btn btn-sm btn-ghost mt-2" id="ckSemua">Centang semua</button>' : ''}<div class="mt-3" id="ckRes" aria-live="polite"></div></div>`, kaki: '<button type="button" class="btn btn-outline" data-bs-dismiss="modal">Batal</button><button type="button" class="btn btn-primary" id="ckSave">Simpan ceklis</button>' });
   const cek = (d) => dr.el.querySelector('#ck-' + d).checked;
   const upd = () => { const k = req.filter(d => !cek(d)); dr.el.querySelector('#ckRes').innerHTML = k.length ? `${stKelBadge('BELUM_LENGKAP')} <span class="small ms-1">Kurang ${esc(k.map(M.dokNama).join(', '))}</span>` : badge('success', 'Lengkap, siap diajukan'); };
   dr.el.querySelectorAll('#ckList input').forEach(x => { x.onchange = upd; });
@@ -406,7 +425,6 @@ App.trxCeklis = async function (id) {
     trxQueue([id], () => api('trx.checklist', { id, ceklis, versi: versiKirim(id, versi) }, { silent: true })).then(r => {
       Saving.done(); S.verKita(r.trx);
       afterWrite({ rows: [r.trx] });
-      toast('success', 'Ceklis disimpan', ST_KEL[r.trx.status_kelengkapan].label);
     }, (e) => {
       Saving.done(false); rowsRestore(before); afterLocal([id]);
       if (e.code === 'CONFLICT') { toast('warning', 'Ceklis belum tersimpan', 'Transaksi ini baru diubah orang lain. Data terbaru sudah dimuat, silakan cek lagi.'); Sync.run({ force: true }); }
@@ -515,7 +533,7 @@ App.trxHapus = async function (ids) {
   const w = ws();
   const before = rowsBefore(ids.filter(i => { const t = w && w.byId[i]; return t && t.status_perwab === 'PROSES' && !t.batch_id; }));
   const local = Object.keys(before);
-  document.querySelectorAll('.offcanvas.show').forEach(el => { try { const oc = bootstrap.Offcanvas.getInstance(el); if (oc) oc.hide(); } catch (e) { /* abaikan */ } });
+  document.querySelectorAll('.panel-t.show').forEach(el => { try { const oc = bootstrap.Modal.getInstance(el); if (oc) oc.hide(); } catch (e) { /* abaikan */ } });
   clearTblSel();
   if (local.length) { wsRemove(local); afterLocal(); }
   Saving.start('Menghapus ' + ids.length + ' transaksi…');

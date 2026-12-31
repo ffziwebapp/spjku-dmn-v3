@@ -7,14 +7,34 @@ const KELOMPOK_UI = [
 ];
 let LOGIN_NEXT = null, LOGIN_ASAL = null;
 
-/** Tiga angka umum di panel kiri, dari data yang sudah ada di perangkat. Disembunyikan bila belum tersedia. */
-function loginAngka() {
-  const d = snap();
-  if (!d) return '';
-  const r = rekapData(d, {}), n = d.trx.length, lk = d.trx.filter(t => t.st_kel === 'LENGKAP' || t.st_perwab !== 'PROSES').length;
-  const k = (l, p) => `<div><small>${l}</small><b>${fmtPct(p)}</b>${barHtml(p, { thin: true, label: l, cls: '' })}</div>`;
-  return `<div class="lk-angka">${k('Serapan Non Ops', r.pct)}${k('Sudah cair (SP2D)', r.pctCair)}${k('Berkas lengkap', pctOf(lk, n))}</div>`;
+/**
+ * Angka yang bisa dipilih untuk tiga kartu di halaman masuk (diatur di menu Tampilan). Hanya angka yang memang sudah terbuka di dashboard umum.
+ * isi(r, d) → {v: teks angka, p: persen untuk bar (boleh kosong), k: keterangan (boleh kosong)}
+ */
+const KARTU_LOGIN = {
+  serapan: { label: 'Serapan Non Ops', isi: r => ({ v: fmtPct(r.pct), p: r.pct }) },
+  cair: { label: 'Sudah cair (SP2D)', isi: r => ({ v: fmtPct(r.pctCair), p: r.pctCair }) },
+  berkas: { label: 'Berkas lengkap', isi: (r, d) => { const p = pctOf(d.trx.filter(t => t.st_kel === 'LENGKAP' || t.st_perwab !== 'PROSES').length, d.trx.length); return { v: fmtPct(p), p }; } },
+  pagu: { label: 'Pagu Non Ops', isi: r => ({ v: rpShort(r.pagu), k: 'TA ' + S.ta }) },
+  realisasi: { label: 'Realisasi berjalan', isi: r => ({ v: rpShort(r.real), p: r.pct }) },
+  sisa: { label: 'Sisa anggaran', isi: r => ({ v: rpShort(r.sisa), p: pctOf(r.sisa, r.pagu) }) },
+  target: { label: 'Target triwulan ini', isi: r => { const t = targetTriwulan(); return { v: t.target + '%', k: 'Serapan sekarang ' + fmtPct(r.pct) }; } },
+  transaksi: { label: 'Berkas tercatat', isi: (r, d) => ({ v: fmtNum(d.trx.length), k: fmtNum(d.trx.filter(t => t.st_perwab === 'SP2D').length) + ' sudah SP2D' }) },
+  proses: { label: 'Berkas belum SPP', isi: (r, d) => { const l = d.trx.filter(t => t.st_perwab === 'PROSES'); return { v: fmtNum(l.length), k: rpShort(sumBy(l, t => t.nilai)) }; } },
+  tenggat: { label: 'Lewat tenggat', isi: r => ({ v: fmtNum(r.telat.length), k: 'berkas segera proses' }) },
+  ops: { label: 'Serapan Ops', isi: (r, d) => { const o = rekapData(d, { klas: 'OPS' }); return { v: fmtPct(o.pct), p: o.pct }; } }
+};
+function pilihanKartu(v) { return String(v === undefined || v === null || v === '' ? 'serapan,cair,berkas' : v).split(',').map(x => x.trim()).filter(x => KARTU_LOGIN[x]).slice(0, 3); }
+/** Kartu kaca di panel kiri, dari data yang sudah ada di perangkat. Disembunyikan bila datanya belum tersedia. */
+function loginAngka(pilihan) {
+  const d = snap(), l = pilihanKartu(pilihan === undefined ? (S.boot.settings || {}).login_kartu : pilihan);
+  if (!d || !l.length) return '';
+  const r = rekapData(d, {});
+  return `<div class="lk-angka" style="grid-template-columns:repeat(${l.length},minmax(0,1fr))">${l.map(k => { const x = KARTU_LOGIN[k].isi(r, d); return `<div><small>${KARTU_LOGIN[k].label}</small><b>${esc(x.v)}</b>${x.p !== undefined && x.p !== null ? barHtml(x.p, { thin: true, label: KARTU_LOGIN[k].label, cls: '' }) : `<span>${esc(x.k || '')}</span>`}</div>`; }).join('')}</div>`;
 }
+const LOGIN_JUDUL = 'Anggaran jelas, berkas tuntas, keputusan cepat.', LOGIN_TAG = 'Realisasi anggaran, kelengkapan berkas, dan pengajuan dalam satu tempat.';
+/** Judul besar halaman masuk. Nilai lama yang sama dengan nama aplikasi dianggap belum diisi. */
+function loginJudul(s) { return s.teks_login_judul && s.teks_login_judul !== 'Selamat Datang di SPJKU DMN' && s.teks_login_judul !== s.app_nama ? s.teks_login_judul : LOGIN_JUDUL; }
 
 App.openLogin = function (next) {
   LOGIN_NEXT = next || null;
@@ -25,17 +45,16 @@ App.openLogin = function (next) {
   const rem = store.get('remember', {});
   let sel = store.get('lastKelompok', rem.kelompok || 'PENGELOLA_KEUANGAN');
   const scr = document.getElementById('loginScreen');
-  const besar = s.teks_login_judul && s.teks_login_judul !== 'Selamat Datang di SPJKU DMN' && s.teks_login_judul !== s.app_nama ? s.teks_login_judul : 'Anggaran jelas, berkas tuntas, keputusan cepat.';
   scr.innerHTML = `<div class="login-kotak">
     <section class="login-kiri" aria-label="Tentang aplikasi">
       <div class="lk-merek"><span class="sb-logo">${S.boot.logo ? `<img src="${attr(S.boot.logo)}" alt="">` : '<i class="bi bi-bank2" aria-hidden="true"></i>'}</span>${esc(s.app_nama || 'SPJKU DMN')}</div>
-      <div><p class="lk-besar">${esc(besar)}</p><p class="lk-tag">${esc(s.teks_login_tagline || 'Realisasi anggaran, kelengkapan berkas, dan pengajuan dalam satu tempat.')}</p></div>
+      <div><p class="lk-besar">${esc(loginJudul(s))}</p><p class="lk-tag">${esc(s.teks_login_tagline || LOGIN_TAG)}</p></div>
       ${loginAngka()}
     </section>
     <section class="login-kanan">
       <form id="loginForm" novalidate>
-        <h2>Masuk ke ruang kerja</h2>
-        <p class="text-muted mb-4">Pakai akun yang dibuat Super Admin.</p>
+        <h2>${esc(s.login_form_judul || 'Masuk ke ruang kerja')}</h2>
+        <p class="text-muted mb-4">${esc(s.login_form_ket || 'Pakai akun yang dibuat Super Admin.')}</p>
         <div class="form-label" id="lgKelL">Masuk sebagai</div>
         <div class="seg mb-1" role="radiogroup" aria-labelledby="lgKelL">${KELOMPOK_UI.map(k => `<button type="button" role="radio" data-kel="${k.key}" aria-checked="${k.key === sel}" tabindex="${k.key === sel ? 0 : -1}">${k.label}</button>`).join('')}</div>
         <div class="help mb-3" id="lgKet"></div>

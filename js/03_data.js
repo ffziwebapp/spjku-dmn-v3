@@ -58,6 +58,7 @@ const Local = {
     return this.dbp;
   },
   async get(k) {
+    if (k in this.tq) { const d = this.tq[k]; return { lv: LOCAL_V, at: Date.now(), data: typeof d === 'function' ? d() : d }; }
     if (k in this.mem) return this.mem[k];
     const db = await this.open();
     if (!db) return undefined;
@@ -77,7 +78,7 @@ const Local = {
     try { db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) { /* kuota/privat: memori saja */ }
   },
   async del(prefix) {
-    Object.keys(this.mem).forEach(k => { if (k.indexOf(prefix) === 0) delete this.mem[k]; });
+    [this.mem, this.tq].forEach(o => Object.keys(o).forEach(k => { if (k.indexOf(prefix) === 0) delete o[k]; }));
     const db = await this.open();
     if (!db) return;
     try {
@@ -88,15 +89,17 @@ const Local = {
   },
   /** Hapus semua data milik pengguna (ruang kerja, akun, admin). */
   purgeUser() { ['ws:', 'adm:'].forEach(p => this.del(p)); },
-  // Penyimpanan tertunda (menghindari tulis berulang saat banyak pembaruan beruntun)
+  // Penyimpanan tertunda (menghindari tulis berulang saat banyak pembaruan beruntun).
+  // data boleh berupa fungsi: baru dihitung saat peramban senggang, jadi tidak ikut memperlambat klik.
   tq: {}, tt: null,
   later(k, data) {
-    this.tq[k] = data;
-    this.mem[k] = { lv: LOCAL_V, at: Date.now(), data };
+    this.tq[k] = data; delete this.mem[k];
     clearTimeout(this.tt);
-    this.tt = setTimeout(() => { const q = this.tq; this.tq = {}; Object.keys(q).forEach(x => this.set(x, q[x])); }, 600);
-  }
+    this.tt = setTimeout(() => { if (window.requestIdleCallback) requestIdleCallback(() => this.tuntas(), { timeout: 2500 }); else this.tuntas(); }, 700);
+  },
+  tuntas() { clearTimeout(this.tt); const q = this.tq; this.tq = {}; Object.keys(q).forEach(x => this.set(x, typeof q[x] === 'function' ? q[x]() : q[x])); }
 };
+window.addEventListener('pagehide', () => { try { Local.tuntas(); } catch (e) { /* abaikan */ } });
 function uidKey() { return S.user ? S.user.id : ''; }
 function markWarm() { try { localStorage.setItem('spjku3_warm', LOCAL_V); } catch (e) { /* abaikan */ } }
 
@@ -131,7 +134,14 @@ function applyAng(ta, raw) {
   S.snap[ta] = d;
   if (S.ws[ta]) turunkanUmum(ta);
 }
-/** Terapkan bagian transaksi: {cap, cols, penuh:[…]} atau {cap, cols, ubah:[…]} (termasuk yang dihapus). */
+/** Kolom yang tidak terlihat bedanya di layar: jawaban server yang hanya mengubah kolom ini tidak perlu menggambar ulang halaman. */
+const KOLOM_DIAM = { versi: 1, updated_at: 1, updated_by: 1, ubah_ke: 1, flag_sla: 1, tgl_lengkap: 1, kurangList: 1, pajak: 1, created_at: 1 };
+function bedaTampil(a, b) {
+  if (!a || !b) return true;
+  const n = (k, v) => v === null || v === undefined || v === false || v === 0 || v === '0' ? '' : k === 'siap_diajukan_at' ? String(v).slice(0, 10) : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  return Object.keys(b).some(k => !KOLOM_DIAM[k] && n(k, a[k]) !== n(k, b[k]));
+}
+/** Terapkan bagian transaksi: {cap, cols, penuh:[…]} atau {cap, cols, ubah:[…]} (termasuk yang dihapus). Hasil: true bila ada yang terlihat berubah. */
 function applyTrx(ta, part) {
   const w = S.ws[ta] = S.ws[ta] || { trx: [], byId: {}, batches: [], cols: part.cols };
   w.cols = part.cols;
@@ -139,17 +149,20 @@ function applyTrx(ta, part) {
     w.trx = rowsToObjs({ cols: part.cols, rows: part.penuh }).map(enrichTrx);
     w.byId = {}; w.trx.forEach(t => { w.byId[t.id] = t; });
   } else {
-    let hapus = false;
+    let hapus = false, beda = false;
     rowsToObjs({ cols: part.cols, rows: part.ubah || [] }).forEach(t => {
       const x = w.byId[t.id];
       if (t.dihapus) { if (x) { delete w.byId[t.id]; hapus = true; } return; }
       enrichTrx(t);
+      if (!beda && bedaTampil(x, t)) beda = true;
       if (x) { Object.keys(x).forEach(k => { if (!(k in t)) delete x[k]; }); Object.assign(x, t); }
       else { w.trx.push(t); w.byId[t.id] = t; }
     });
     if (hapus) w.trx = w.trx.filter(t => w.byId[t.id]);
+    if (!beda && !hapus) return false;
   }
   turunkanUmum(ta);
+  return true;
 }
 /** Bentuk ringkas (nama kolom pendek) untuk dashboard & monitoring, diturunkan dari data yang sama. */
 function turunkanUmum(ta) {
@@ -165,8 +178,8 @@ function awalanLokal() { return isLogged() ? 'ws:' + S.user.id + ':' : 'umum:'; 
 function simpanLokal(ta) {
   const p = awalanLokal(), w = S.ws[ta], c = capTa(ta);
   if (RAW.ang[ta]) Local.later(p + 'ang:' + ta, { cap: c.ang, raw: RAW.ang[ta] });
-  if (w && w.cols) Local.later(p + 'trx:' + ta, { cap: c.trx, cols: w.cols, rows: w.trx.map(t => w.cols.map(k => t[k])) });
-  if (isLogged() && w) Local.later(p + 'batch:' + ta, { cap: c.batch, isi: c.batchIsi, batches: w.batches });
+  if (w && w.cols) Local.later(p + 'trx:' + ta, () => ({ cap: c.trx, cols: w.cols, rows: w.trx.map(t => w.cols.map(k => t[k])) }));
+  if (isLogged() && w) Local.later(p + 'batch:' + ta, () => ({ cap: c.batch, isi: c.batchIsi, batches: w.batches }));
   if (isLogged() && S.users) Local.later(p + 'users', { cap: CAP.users, users: S.users });
   markWarm();
 }
@@ -191,7 +204,7 @@ function terapkanSync(r, o) {
   o = o || {};
   if (!r) return false;
   const ta = Number(r.ta), c = capTa(ta);
-  let ubah = false;
+  let ubah = false, terima = false;
   if (r.at) { S.dataAt = r.at; store.set('dataAt', r.at); }
   if (r.today) { if (S.boot.today !== r.today) ubah = true; S.boot.today = r.today; }
   if (r.boot) {
@@ -213,13 +226,13 @@ function terapkanSync(r, o) {
   if (r.ang) { applyAng(ta, r.ang.isi); c.ang = r.ang.cap; ubah = true; }
   if (r.users) { S.users = r.users.isi || []; CAP.users = r.users.cap; ubah = true; }
   if (!o.lewatiTrx) {
-    if (r.trx) { applyTrx(ta, r.trx); c.trx = r.trx.cap; ubah = true; }
+    if (r.trx) { if (applyTrx(ta, r.trx)) ubah = true; c.trx = r.trx.cap; terima = true; }
     if (r.batch) {
       if (!r.batch.sama) { S.ws[ta] = S.ws[ta] || { trx: [], byId: {}, batches: [] }; S.ws[ta].batches = r.batch.isi || []; c.batchIsi = r.batch.sidik; ubah = true; }
-      c.batch = r.batch.cap;
+      c.batch = r.batch.cap; terima = true;
     }
   }
-  if (ubah) simpanLokal(ta);
+  if (ubah || terima) simpanLokal(ta);
   return ubah;
 }
 
@@ -328,18 +341,19 @@ function wsBatchUpsert(b) {
  * lalu sinkronkan diam-diam dengan server beberapa detik kemudian.
  * o: {rows, removed, batch, rerender}
  */
-const NO_AUTO_RERENDER = { 'trx-input': 1, 'ws-revisi': 1, 'sp2d-impor': 1, 'adm-migrasi': 1, 'adm-tampilan': 1, 'adm-peta': 1, 'adm-notif': 1, 'adm-settings': 1, 'adm-master': 1 };
+const NO_AUTO_RERENDER = { 'trx-input': 1, 'ws-revisi': 1, 'sp2d-impor': 1, 'adm-migrasi': 1, 'adm-tampilan': 1, 'adm-peta': 1, 'adm-notif': 1, 'adm-ai': 1, 'adm-settings': 1, 'adm-master': 1 };
 function afterWrite(o) {
   o = o || {};
   if (S.homeLog) S.homeLog.at = 0;   // aktivitas terbaru di Beranda Kerja disegarkan saat dibuka lagi
-  (o.rows || []).forEach(r => { S.verKita(r); wsUpsert(r); });
+  let beda = !!(o.removed || o.batch || !o.rows);
+  (o.rows || []).forEach(r => { S.verKita(r); if (!beda) { const w = ws(); beda = bedaTampil(w && w.byId[r.id], r); } wsUpsert(r); });
   if (o.removed) wsRemove(o.removed);
   if (o.batch) wsBatchUpsert(o.batch);
   saveWsLocal(S.ta);
   try { renderNav(); } catch (e) { /* abaikan */ }
-  if (o.rerender !== false && !NO_AUTO_RERENDER[S.route]) rerender();
+  if (o.rerender !== false && beda && !NO_AUTO_RERENDER[S.route]) rerender();   // jawaban server sama dengan yang sudah tampil → layar tidak digambar dua kali
   // Drawer detail yang sedang terbuka ikut diperbarui
-  (o.rows || []).forEach(r => { if (r && r.id && document.querySelector(`.offcanvas.show[data-trx="${r.id}"]`) && typeof repaintTrxDetail === 'function') repaintTrxDetail(r.id); });
+  (o.rows || []).forEach(r => { if (r && r.id && document.querySelector(`.panel-t[data-trx="${r.id}"]`) && typeof repaintTrxDetail === 'function') repaintTrxDetail(r.id); });
   if (!Sync.menyusul) Sync.later(o.delay || 2500);     // jawaban simpan biasanya sudah membawa perubahan terbaru
 }
 /** Kompatibel dengan pemanggil lama: tidak lagi mengosongkan data; segarkan di latar & render ulang bila berubah. */
@@ -430,12 +444,16 @@ function localApplyForm(t, o) {
   t.updated_at = nowStr(); t.updated_by = S.user ? S.user.username : t.updated_by;
   return t;
 }
-/** Setelah perubahan lokal: gambar ulang halaman & drawer detail terkait tanpa menunggu server. */
+/** Tandai sebentar baris yang baru diubah, supaya langsung terlihat perubahannya sudah masuk. */
+function kilatBaris(ids) {
+  [].concat(ids || []).slice(0, 60).forEach(id => document.querySelectorAll(`#view [data-k="${id}"]`).forEach(el => { el.classList.remove('baru-ubah'); void el.offsetWidth; el.classList.add('baru-ubah'); }));
+}
+/** Setelah perubahan lokal: gambar ulang halaman & rincian terkait tanpa menunggu server. */
 function afterLocal(ids) {
   saveWsLocal(S.ta);
   try { renderNav(); } catch (e) { /* abaikan */ }
-  if (!NO_AUTO_RERENDER[S.route]) rerender();
-  [].concat(ids || []).forEach(id => { if (document.querySelector(`.offcanvas.show[data-trx="${id}"]`) && typeof repaintTrxDetail === 'function') repaintTrxDetail(id, true); });
+  if (!NO_AUTO_RERENDER[S.route]) { rerender(); kilatBaris(ids); }
+  [].concat(ids || []).forEach(id => { if (document.querySelector(`.panel-t[data-trx="${id}"]`) && typeof repaintTrxDetail === 'function') repaintTrxDetail(id, true); });
 }
 
 // ══ Sinkronisasi latar ══════════════════════════════════════════════════

@@ -392,10 +392,30 @@ App.bkReset = function () {
 };
 
 // ═════ Tampilan ═════
+// [kunci, label, jenis isian, bantuan]. Jenis: '' satu baris · ta banyak baris · yn ya/tidak · kartu pilihan kartu halaman masuk
 const TAMPILAN_FORM = [
-  ['Identitas', [['app_nama', 'Nama aplikasi'], ['app_kepanjangan', 'Kepanjangan'], ['app_subjudul', 'Keterangan di menu samping'], ['instansi_nama', 'Nama instansi'], ['instansi_induk', 'Instansi induk']]],
-  ['Teks halaman', [['teks_login_judul', 'Judul halaman masuk'], ['teks_login_tagline', 'Kalimat halaman masuk', 'ta'], ['teks_footer', 'Teks footer']]]
+  ['Identitas dan menu samping', [['app_nama', 'Nama aplikasi'], ['app_subjudul', 'Sub judul di bawah nama'], ['app_kepanjangan', 'Kepanjangan'], ['instansi_nama', 'Nama instansi'], ['instansi_induk', 'Instansi induk']]],
+  ['Header dan banner dashboard', [['header_judul', 'Judul header', '', 'Kosong berarti "Dashboard"'], ['header_ket', 'Keterangan header', '', 'Kosong berarti otomatis: Non Ops TA berjalan'], ['sapaan_aktif', 'Sapaan "Selamat pagi, …!"', 'yn'], ['kutipan_aktif', 'Kutipan di bawah sapaan', 'yn'],
+    ['kutipan', 'Daftar kutipan, satu baris satu kutipan', 'kutip', 'Ditampilkan bergantian. Kosongkan untuk memakai kutipan bawaan.']]],
+  ['Halaman masuk', [['teks_login_judul', 'Judul besar', 'ta'], ['teks_login_tagline', 'Kalimat di bawah judul', 'ta'], ['login_form_judul', 'Judul formulir'], ['login_form_ket', 'Keterangan formulir'], ['login_kartu', 'Tiga kartu angka', 'kartu']]],
+  ['Footer', [['teks_footer', 'Teks footer', 'ta', 'Tahun, nama aplikasi, dan versi ditambahkan sendiri.']]]
 ];
+/** Isian yang baru dikenal server v3.1. Di server lama kolomnya tampil terkunci dengan penjelasan. */
+const TAMPILAN_BARU = ['header_judul', 'header_ket', 'sapaan_aktif', 'kutipan_aktif', 'kutipan', 'login_form_judul', 'login_form_ket', 'login_kartu'];
+/** Server sudah versi 3.1 (mengenal penyedia AI, analisis GAP, dan pengaturan teks). */
+function serverBaru() { return serverKenal('header_judul'); }
+function serverKenal(k) { return (S.boot.settings || {})[k] !== undefined; }
+function tpIsian(f, s) {
+  const [k, label, jenis, bantu] = f, kunci = TAMPILAN_BARU.indexOf(k) >= 0 && !serverKenal(k) ? 'disabled' : '', id = 'tp_' + k, v = k === 'teks_login_judul' ? loginJudul(s) : s[k] || '', lebar = jenis === 'ta' || jenis === 'kutip' || jenis === 'kartu' ? 'col-12' : 'col-md-6';
+  if (jenis === 'kartu') {
+    const p = pilihanKartu(s.login_kartu === '-' ? '-' : s.login_kartu), o = [{ value: '', label: 'Jangan tampilkan' }].concat(Object.keys(KARTU_LOGIN).map(x => ({ value: x, label: KARTU_LOGIN[x].label })));
+    return `<div class="col-12"><div class="form-label" id="tpKartuL">${label}</div><div class="row g-2" role="group" aria-labelledby="tpKartuL">${[0, 1, 2].map(i => `<div class="col-sm-4"><select class="form-select tp-kartu" aria-label="Kartu ${i + 1}" ${kunci} onchange="App.tpLive()">${selectOpts(o, p[i] || '')}</select></div>`).join('')}</div><div class="help">Hanya angka yang memang sudah terbuka di dashboard umum.</div></div>`;
+  }
+  const isi = jenis === 'yn' ? `<select class="form-select" id="${id}" data-k="${k}" ${kunci}>${selectOpts([{ value: 'Y', label: 'Tampilkan' }, { value: 'N', label: 'Sembunyikan' }], /^n/i.test(v) ? 'N' : 'Y')}</select>`
+    : jenis === 'ta' || jenis === 'kutip' ? `<textarea class="form-control" rows="${jenis === 'kutip' ? 7 : 2}" id="${id}" data-k="${k}" ${kunci}>${esc(jenis === 'kutip' ? v || KUTIPAN.join('\n') : v)}</textarea>`
+      : `<input class="form-control" id="${id}" data-k="${k}" value="${attr(v || (kunci ? '' : { login_form_judul: 'Masuk ke ruang kerja', login_form_ket: 'Pakai akun yang dibuat Super Admin.' }[k] || ''))}" ${kunci}>`;
+  return `<div class="${lebar}"><label class="form-label" for="${id}">${esc(label)}</label>${isi}${bantu ? `<div class="help">${esc(bantu)}</div>` : ''}</div>`;
+}
 const TAMPILAN_DEF = { warna_primer: '#0069D9', warna_sekunder: '#0092FF', warna_navy: '#0060CC' };
 PAGES['adm-tampilan'] = () => {
   const s = Object.assign({}, S.boot.settings);
@@ -410,8 +430,8 @@ PAGES['adm-tampilan'] = () => {
           <input type="file" id="tpLogo" class="d-none" accept="image/png,image/jpeg,image/webp"><button type="button" class="btn btn-ghost btn-sm text-danger" onclick="App.tpLogoDel()"><i class="bi bi-trash3" aria-hidden="true"></i> Hapus</button></div>
           <div class="help mt-1">PNG, JPG, atau WebP. Diperkecil otomatis.</div></div></div>
         <div class="mt-3"><label class="form-label" for="tp_favicon_url">Alamat ikon tab peramban, boleh kosong</label><input class="form-control" id="tp_favicon_url" data-k="favicon_url" value="${attr(s.favicon_url || '')}" placeholder="https://…/favicon.png"></div></div>
-      ${TAMPILAN_FORM.map(g => `<div class="card-x pad mb-3"><h2 class="judul-kartu mb-3">${g[0]}</h2><div class="row g-3">${g[1].map(f => `<div class="${f[2] ? 'col-12' : 'col-md-6'}"><label class="form-label" for="tp_${f[0]}">${esc(f[1])}</label>
-        ${f[2] ? `<textarea class="form-control" rows="2" id="tp_${f[0]}" data-k="${f[0]}">${esc(s[f[0]] || '')}</textarea>` : `<input class="form-control" id="tp_${f[0]}" data-k="${f[0]}" value="${attr(s[f[0]] || '')}">`}</div>`).join('')}</div></div>`).join('')}
+      ${serverKenal('kutipan') ? '' : `<div class="alert-x info mb-3"><div class="ai"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i></div><div><b>Sebagian isian menunggu server diperbarui</b><div class="small">Kolom sapaan, kutipan, header, dan kartu halaman masuk terbuka setelah kode Apps Script terbaru dipasang.</div></div></div>`}
+      ${TAMPILAN_FORM.map(g => `<div class="card-x pad mb-3"><h2 class="judul-kartu mb-3">${g[0]}</h2><div class="row g-3">${g[1].map(f => tpIsian(f, s)).join('')}</div></div>`).join('')}
       <div class="card-x pad"><h2 class="judul-kartu mb-3">Warna dan tema</h2><div class="row g-3">
         ${[['warna_primer', 'Utama'], ['warna_sekunder', 'Pendamping'], ['warna_navy', 'Ujung gradien']].map(c => `<div class="col-sm-4"><label class="form-label" for="tp_${c[0]}">${c[1]}</label>
           <div class="input-group"><input type="color" class="form-control form-control-color" id="tpc_${c[0]}" value="${attr(s[c[0]] || TAMPILAN_DEF[c[0]])}" aria-label="Pilih warna ${c[1]}" oninput="document.getElementById('tp_${c[0]}').value=this.value;App.tpLive()">
@@ -427,6 +447,7 @@ function tpLogoHtml() { const l = S.state.tp.logo; return l ? `<img src="${attr(
 function tpRead() {
   const s = Object.assign({}, S.state.tp.s);
   document.querySelectorAll('#view [data-k]').forEach(el => { s[el.dataset.k] = el.value; });
+  const kk = [...document.querySelectorAll('#view .tp-kartu')]; if (kk.length) s.login_kartu = [...new Set(kk.map(e => e.value).filter(Boolean))].join(',') || '-';
   return s;
 }
 /** Kontras warna terhadap putih (WCAG); tulisan tombol butuh 4,5 ke atas. */
@@ -438,12 +459,18 @@ App.tpLive = function () {
   [['warna_primer', p], ['warna_navy', n]].forEach(x => { const e = document.getElementById('tpe_' + x[0]), k = kontrasPutih(x[1]); if (e) { e.classList.toggle('d-none', k >= 4.5); e.innerHTML = '<i class="bi bi-exclamation-circle" aria-hidden="true"></i>Terlalu terang, tulisan putih di atasnya sulit dibaca. Pilih yang lebih gelap.'; } });
   ['warna_primer', 'warna_sekunder', 'warna_navy'].forEach(k => { const el = document.getElementById('tp_' + k); if (el) el.classList.toggle('is-invalid', !/^#[0-9a-f]{6}$/i.test(el.value)); const cc = document.getElementById('tpc_' + k); if (cc && /^#[0-9a-f]{6}$/i.test(el.value)) cc.value = el.value; });
   const grad = `linear-gradient(135deg, ${n}, ${p})`;
+  const kt = daftarKutipan(s.kutipan), logo = `<span class="tp-logo" style="background:${grad}">${l ? `<img src="${attr(l)}" alt="">` : '<i class="bi bi-bank2" aria-hidden="true"></i>'}</span>`;
   document.getElementById('tpPrev').innerHTML = `<div class="tp-prev">
-    <div class="tp-side"><div class="tp-brand"><span class="tp-logo" style="background:${grad}">${l ? `<img src="${attr(l)}" alt="">` : '<i class="bi bi-bank2" aria-hidden="true"></i>'}</span><div class="min-w-0"><b class="ellipsis d-block">${esc(s.app_nama)}</b><small class="ellipsis d-block">${esc(s.app_subjudul)}</small></div></div>
+    <div class="tp-side"><div class="tp-brand">${logo}<div class="min-w-0"><b class="ellipsis d-block">${esc(s.app_nama)}</b><small class="ellipsis d-block">${esc(s.app_subjudul)}</small></div></div>
       <div class="tp-nav"><span class="on" style="background:${grad}"><i class="bi bi-grid-1x2" aria-hidden="true"></i> Dashboard</span><span><i class="bi bi-graph-up" aria-hidden="true"></i> Monitoring Anggaran</span><span><i class="bi bi-clipboard2-check" aria-hidden="true"></i> Monitoring Perwab</span></div></div>
-    <div class="tp-main"><div class="tp-btns"><span class="btn btn-sm" style="background:${p};color:#fff">Simpan</span><span class="btn btn-sm btn-outline">Batal</span></div>
-      <div class="tp-login"><b>${esc(s.teks_login_judul)}</b><small class="clamp-2">${esc(s.teks_login_tagline)}</small></div>
-      <div class="tp-foot small">${esc(s.teks_footer)}</div></div></div>`;
+    <div class="tp-main"><b class="d-block">${esc(s.header_judul || 'Dashboard')}</b><small class="text-muted d-block mb-2">${esc(s.header_ket || 'Non Ops TA ' + S.ta)}</small>
+      <div class="tp-banner" style="background:linear-gradient(105deg, ${n}, ${p} 60%, ${c})">${/^n/i.test(s.sapaan_aktif || 'Y') ? '' : `<b>${sapaan()}, ${esc(String(S.user.nama).split(' ')[0])}!</b>`}${/^n/i.test(s.kutipan_aktif || 'Y') ? '' : `<span>${esc(kt[0])}</span>`}<i class="btn btn-xs btn-putih">Rincian Anggaran</i></div>
+      <div class="tp-btns"><span class="btn btn-sm" style="background:${p};color:#fff">Simpan</span><span class="btn btn-sm btn-outline">Batal</span></div>
+      <div class="tp-foot small">© ${new Date().getFullYear()} ${esc(s.teks_footer)}</div></div></div>
+    <div class="small fw-bold text-muted mt-3 mb-2">Halaman masuk</div>
+    <div class="login-kiri tp-masuk"><div class="lk-merek"><span class="sb-logo" style="background:${grad}">${l ? `<img src="${attr(l)}" alt="">` : '<i class="bi bi-bank2" aria-hidden="true"></i>'}</span>${esc(s.app_nama)}</div>
+      <div><p class="lk-besar">${esc(loginJudul(s))}</p><p class="lk-tag">${esc(s.teks_login_tagline || LOGIN_TAG)}</p></div>${loginAngka(s.login_kartu || '')}</div>
+    <p class="small text-muted mt-2 mb-0">Kutipan bergantian dari ${fmtNum(kt.length)} baris.</p>`;
 };
 async function tpLogoLoad(file) {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast('warning', 'Format logo tidak didukung', 'Gunakan PNG, JPG, atau WEBP.'); return; }
@@ -476,9 +503,10 @@ App.tpSave = async function () {
   if (kontrasPutih(s.warna_primer) < 4.5 || kontrasPutih(s.warna_navy) < 4.5) { toast('warning', 'Warnanya terlalu terang', 'Tulisan putih di tombol jadi sulit dibaca.'); return; }
   if (!String(s.app_nama || '').trim()) { toast('warning', 'Nama aplikasi wajib diisi'); return; }
   const keys = ['app_nama', 'app_kepanjangan', 'app_subjudul', 'instansi_nama', 'instansi_induk', 'warna_primer', 'warna_sekunder', 'warna_navy', 'tema_default',
-    'teks_login_judul', 'teks_login_tagline', 'teks_footer', 'favicon_url', 'warna_tim'];
+    'teks_login_judul', 'teks_login_tagline', 'teks_footer', 'favicon_url', 'warna_tim'].concat(TAMPILAN_BARU.filter(serverKenal));
   const payload = { settings: {} };
   keys.forEach(k => { payload.settings[k] = s[k] || ''; });
+  if (payload.settings.kutipan === KUTIPAN.join('\n')) payload.settings.kutipan = '';      // kutipan bawaan tidak perlu disimpan
   if (S.state.tp.logoChanged) payload.logo = S.state.tp.logo;
   const b = await apiT('adm.tampilan.save', payload);
   S.boot = Object.assign(S.boot, b);
@@ -532,6 +560,11 @@ function renderSettings(r) {
 function muatAiSet() { if (!isSA()) return; if (S.state.rahasia) drawAiSet(); api('sistem.rahasiaInfo', {}, { silent: true }).then(x => { S.state.rahasia = x; drawAiSet(); }).catch(() => null); }
 function drawAiSet() {
   const el = document.getElementById('aiSet'), x = S.state.rahasia; if (!el || !x) return;
+  if (serverBaru()) {
+    const nyala = S.boot.settings.ai_aktif === 'Y';
+    el.innerHTML = `<div class="d-flex flex-wrap align-items-center gap-3"><div class="flex-grow-1"><h2 class="judul-kartu">Baca foto dan analisis AI ${badge(nyala ? 'success' : 'neutral', nyala ? 'Menyala' : 'Mati')}</h2><p class="small text-muted mb-0">Penyedia, urutan, model, kunci API, dan batas harian diatur di halamannya sendiri.</p></div><button type="button" class="btn btn-outline" onclick="App.go('adm-ai')"><i class="bi bi-stars" aria-hidden="true"></i> Buka Penyedia AI</button></div>`;
+    return;
+  }
   const s = S.state.set.settings, k = x.rahasia.GEMINI_API_KEY, p = x.ai, on = (S.boot.settings.ai_aktif || s.ai_aktif) === 'Y';
   el.innerHTML = `<div class="d-flex align-items-start gap-3 mb-2"><div class="flex-grow-1"><h2 class="judul-kartu">Baca foto dan analisis AI</h2><p class="small text-muted mb-0">Foto kuitansi dikirim ke Google Gemini untuk dibaca, tidak disimpan di aplikasi.</p></div><div class="form-switch"><input class="form-check-input" type="checkbox" role="switch" id="aiOn" ${on ? 'checked' : ''} ${k.ada ? '' : 'disabled'} onchange="App.aiSaklar(this.checked)"><label class="form-check-label" for="aiOn">${on ? 'Menyala' : 'Mati'}</label></div></div>
     <div class="row g-3"><div class="col-12">${rahasiaHtml('GEMINI_API_KEY', k, 'Buat di aistudio.google.com dengan penagihan aktif. Pada kunci gratis, isi dokumen bisa dipakai Google untuk memperbaiki produknya. Setelah disimpan, kuncinya tidak bisa dilihat lagi di sini.')}</div>

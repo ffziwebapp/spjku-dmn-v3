@@ -20,7 +20,25 @@ App.dashReset = function () { S.state.dash = null; rerender(); };
 
 /** Waktu data terakhir dicocokkan dengan server. */
 function waktuData() { const a = S.dataAt; return a ? tglIndo(a) + ' pukul ' + String(a).slice(11, 16).replace(':', '.') : 'belum tersedia'; }
-function sapaan() { const j = Number(nowStr().slice(-5, -3)); return j < 11 ? 'Selamat pagi' : j < 15 ? 'Selamat siang' : j < 18 ? 'Selamat sore' : 'Selamat malam'; }
+/** Nama panggilan untuk sapaan. "Super Admin" tetap utuh. */
+function namaDepan(n) { n = String(n || '').trim(); return /^super admin/i.test(n) ? 'Super Admin' : n.split(/\s+/)[0]; }
+function sapaan() { const j = Number(nowStr().slice(-5, -3)); return j < 4 ? 'Selamat malam' : j < 11 ? 'Selamat pagi' : j < 15 ? 'Selamat siang' : j < 18 ? 'Selamat sore' : 'Selamat malam'; }
+
+/** Kutipan bawaan. Dapat diganti di menu Tampilan, satu kutipan per baris. */
+const KUTIPAN = ['Setiap rupiah punya cerita, pastikan buktinya lengkap.', 'Kerja rapi hari ini, tenang saat diperiksa nanti.', 'Integritas terlihat dari hal kecil yang tetap dikerjakan dengan benar.', 'Anggaran negara, amanah bersama.',
+  'Teliti sebentar, hemat perbaikan berkali-kali.', 'Berkas lengkap, pembayaran lancar.', 'Selesaikan dulu yang paling lama menunggu.', 'Jujur pada angka, jernih dalam keputusan.', 'Tepat waktu adalah bentuk paling sederhana dari tanggung jawab.',
+  'Satu berkas beres, satu beban berkurang.', 'Bekerja untuk publik berarti siap dilihat publik.', 'Angka yang benar lahir dari catatan yang tertib.', 'Kalau ragu, periksa lagi. Kalau yakin, tetap simpan buktinya.', 'Akuntabel itu kebiasaan, bukan pekerjaan tambahan.',
+  'Kemajuan kecil setiap hari membuat akhir tahun lebih ringan.', 'Tim yang saling mengingatkan jarang terlambat.', 'Mulai dari yang bisa diselesaikan sekarang.', 'Layani dengan ramah, catat dengan cermat.', 'Kepercayaan tumbuh dari laporan yang apa adanya.',
+  'Catat sekarang, jangan andalkan ingatan.', 'Tertib administrasi melindungi kita semua.', 'Kerja baik tidak harus ramai, yang penting bisa dipertanggungjawabkan.'];
+function setAktif(k, bawaan) { const v = (S.boot.settings || {})[k]; return v === undefined || v === '' ? bawaan : /^(Y|YA|1|TRUE)$/i.test(String(v)); }
+function daftarKutipan(teks) { const d = String(teks === undefined ? (S.boot.settings || {}).kutipan || '' : teks).split(/\r?\n/).map(x => x.trim()).filter(Boolean); return d.length ? d : KUTIPAN; }
+/** Satu kutipan untuk kunjungan ini; berganti setiap aplikasi dibuka dan paling cepat lima menit sekali saat kembali ke dashboard. */
+function kutipan() {
+  if (!setAktif('kutipan_aktif', true)) return '';
+  const d = daftarKutipan(), k = S.state.kutip = S.state.kutip || { i: Math.floor(Math.random() * 997), at: Date.now() };
+  if (Date.now() - k.at > 300000) { k.i++; k.at = Date.now(); }
+  return d[k.i % d.length];
+}
 
 function renderDashboard(d) {
   const s = S.boot.settings, f = dashFilter(), st = f.st;
@@ -31,25 +49,23 @@ function renderDashboard(d) {
   const timOpts = [{ value: '', label: 'Semua tim' }].concat(M.timOpts(true));
   const mOpts = (l) => [{ value: '', label: l }].concat(BULAN_ID.map((b, i) => ({ value: String(i + 1), label: b })));
   const cakup = f.tim ? 'Tim ' + M.timKode(f.tim) : '';
-  setJudul('Dashboard', `Non Ops ${cakup ? cakup + ' ' : ''}TA ${S.ta}. Data per ${waktuData()}`);
-  const tombol = ada.slice().sort((a, b) => ['minus', 'telat', 'segera', 'tipis'].indexOf(a.k) - ['minus', 'telat', 'segera', 'tipis'].indexOf(b.k)).slice(0, 2)
-    .map((x, i) => `<button type="button" class="btn btn-sm ${i ? 'btn-garis' : 'btn-putih'}" onclick="${x.fn}">${{ minus: 'Buka kode minus', telat: `Lihat ${x.n} berkas`, segera: `Lihat ${x.n} berkas`, tipis: 'Buka kode hampir habis' }[x.k]}</button>`).join('') ||
-    `<button type="button" class="btn btn-sm btn-putih" onclick="App.keAnggaran('','${f.tim}')">Lihat rincian anggaran</button>`;
+  setJudul(s.header_judul || 'Dashboard', s.header_ket ? `${s.header_ket}. Data per ${waktuData()}` : `Non Ops ${cakup ? cakup + ' ' : ''}TA ${S.ta}. Data per ${waktuData()}`);
   const totTl = ada.reduce((a, x) => a + x.n, 0);
-  const u = S.user;
+  const u = S.user, kt = kutipan(), tw = targetTriwulan(), depan = u ? ', ' + namaDepan(u.nama) : '';
 
-  const kartuStatus = `<section class="card-x"><div class="card-h"><h3>Status pertanggungjawaban</h3><button type="button" class="btn btn-xs btn-ghost no-print" onclick="App.dashTabel('status')">${st.tabel.status ? 'Lihat grafik' : 'Lihat sebagai tabel'}</button></div>
+  const kartuStatus = `<section class="card-x"><div class="card-h"><h3>Status pertanggungjawaban</h3><button type="button" class="btn btn-xs btn-ghost no-print" onclick="App.dashTabel('status')">${st.tabel.status ? 'Lihat grafik' : 'Lihat tabel'}</button></div>
           <div class="card-b" id="dStatus"></div></section>`, kartuOps = `<section class="card-x"><div class="card-h"><h3>Anggaran Ops ${esc(s.kode_keg_ops || '4492')}</h3><span class="pct-pill">${fmtPct(ops.pct)}</span></div>
           <div class="card-b"><dl class="kv mb-2" style="grid-template-columns:auto 1fr"><dt>Pagu</dt><dd class="text-end angka">${rpText(ops.pagu)}</dd><dt>Realisasi</dt><dd class="text-end angka">${rpText(ops.real)}</dd><dt>Sisa</dt><dd class="text-end angka ${ops.sisa < 0 ? 'neg' : ''}">${rpText(ops.sisa)}</dd></dl>
             ${barHtml(ops.pct, { label: 'Serapan Ops' })}<button type="button" class="btn btn-sm btn-outline w-100 mt-3 no-print" onclick="App.go('ang-ops')">Buka rincian Ops</button></div></section>`;
   document.getElementById('view').innerHTML = `<div class="dash">
     <section class="hp-kepala" aria-label="Ringkasan">
-      <div class="hp-b1">${u ? `<button type="button" class="av border-0" onclick="App.openSidebar()" aria-label="Buka menu pengguna">${esc(initials(u.nama))}</button>` : `<span class="av" aria-hidden="true">${S.boot.logo ? `<img src="${attr(S.boot.logo)}" alt="" style="width:30px;height:30px;object-fit:contain">` : '<i class="bi bi-bank2"></i>'}</span>`}
-        <div class="sapa">${u ? sapaan() : 'Biro SDM dan Organisasi'}<b class="ellipsis">${esc(u ? u.nama : s.app_nama || 'SPJKU DMN')}</b></div>
+      <div class="hp-b1">${u ? `<button type="button" class="av border-0" onclick="App.openSidebar()" aria-label="Buka menu pengguna">${esc(initials(u.nama))}</button>` : `<span class="av av-logo" aria-hidden="true">${S.boot.logo ? `<img src="${attr(S.boot.logo)}" alt="" style="width:30px;height:30px;object-fit:contain">` : '<i class="bi bi-bank2"></i>'}</span>`}
+        <div class="sapa">${u ? sapaan() : `<span class="ellipsis d-block">${esc(s.app_subjudul || 'Biro SDM dan Organisasi')}</span>`}<b class="ellipsis">${esc(u ? u.nama : s.app_nama || 'SPJKU DMN')}</b></div>
         <label class="ta-pill"><span>TA</span><select aria-label="Tahun anggaran" onchange="App.gantiTa(this.value)">${document.getElementById('taSelect').innerHTML}</select></label>
         <button type="button" class="bulat" onclick="App.keBerkas('SEGERA','${f.tim}')" aria-label="${rk.telat.length} berkas lewat tenggat"><i class="bi bi-bell" aria-hidden="true"></i>${rk.telat.length ? `<span class="n">${rk.telat.length > 99 ? '99+' : rk.telat.length}</span>` : ''}</button></div>
       <div class="hp-sisa">Sisa anggaran Non Ops${cakup ? ' ' + esc(cakup) : ''}<b>${rpShort(r.sisa)}</b></div>
       <div class="hp-kecil">Pagu ${rpShort(r.pagu)} · Serapan ${fmtPct(r.pct)}</div>
+      ${kt ? `<p class="hp-kutip">${esc(kt)}</p>` : ''}
     </section>
     <div class="hp-simpul hp-saja" style="grid-template-columns:auto 1fr"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>${esc(ks.isi.charAt(0).toUpperCase() + ks.isi.slice(1))}</span></div>
     <div class="ubin hp-saja" role="group" aria-label="Perlu ditindaklanjuti">${tl.map(x => `<button type="button" onclick="${x.fn}"><span class="ic ${x.n ? x.tone : 'tone-neutral'}"><i class="bi ${x.icon}" aria-hidden="true"></i></span><b>${fmtNum(x.n)}</b><small>${esc(x.pendek)}</small></button>`).join('')}</div>
@@ -63,12 +79,16 @@ function renderDashboard(d) {
       <span class="ket hide-mobile">${imp ? 'SP2D dari SAKTI sampai ' + esc(imp.periode) : 'SP2D belum diimpor dari SAKTI'}</span>
     </div>
 
-    <section class="banner meja" aria-label="Kesimpulan">
+    <section class="banner bn-3 meja" aria-label="Kesimpulan">
       <div class="bn-kiri"><span class="bn-chip"><i class="bi bi-calendar3" aria-hidden="true"></i>${esc(tglIndo(todayISO()))}</span>
-        <p class="bn-kalimat">${esc(ks.penuh)}</p><p class="bn-jelas">${esc(ks.jelas)}</p><div class="bn-tombol no-print">${tombol}</div></div>
-      <div class="tindak"><div class="tindak-h"><h2>Perlu Ditindaklanjuti</h2><span class="n">${fmtNum(totTl)} hal</span></div>
-        ${ada.length ? ada.map(x => `<button type="button" class="tl-row" onclick="${x.fn}"><span class="ic ${x.tone}"><i class="bi ${x.icon}" aria-hidden="true"></i></span><span class="is"><b>${esc(x.judul(fmtNum(x.n)))}</b><small>${esc(x.sub)}</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>`).join('')
-          : `<div class="kosong"><i class="bi bi-check2-circle" aria-hidden="true"></i><div><b>Tidak ada yang mendesak hari ini.</b><div class="small text-muted">Kode minus, tenggat, dan sisa pagu semuanya aman.</div></div></div>`}</div>
+        ${setAktif('sapaan_aktif', true) ? `<h2 class="bn-sapa">${sapaan()}${esc(depan)}!</h2>` : ''}${kt ? `<p class="bn-kutip">${esc(kt)}</p>` : ''}
+        <div class="bn-tombol no-print"><button type="button" class="btn btn-sm btn-putih" onclick="App.keAnggaran('','${f.tim}')">Rincian Anggaran</button><button type="button" class="btn btn-sm btn-garis" onclick="App.keBerkas('','${f.tim}')">Rincian Perwab</button></div></div>
+      <div class="bn-serap"><span class="bs-l">Serapan Non Ops${cakup ? ' ' + esc(cakup) : ''}</span><b class="angka">${fmtPct(rk.pct)}</b>
+        <div class="bs-bar" role="img" aria-label="Serapan ${attr(fmtPct(rk.pct))}, target triwulan ${tw.romawi} ${tw.target}%"><span style="width:${Math.max(0, Math.min(100, rk.pct || 0))}%"></span><i style="left:${Math.min(100, tw.target)}%"></i></div>
+        <span class="bs-t">Target triwulan ${tw.romawi} ${tw.target}%</span><p>${esc(ks.isi.charAt(0).toUpperCase() + ks.isi.slice(1))}</p></div>
+      <div class="tindak kaca"><div class="tindak-h"><h2>Perlu Ditindaklanjuti</h2><span class="n">${fmtNum(totTl)}</span></div>
+        ${ada.length ? ada.map(x => `<button type="button" class="tl-row" onclick="${x.fn}"><span class="ic ${x.tone}"><i class="bi ${x.icon}" aria-hidden="true"></i></span><b>${esc(x.judul(fmtNum(x.n)))}</b><small>${esc(x.kecil)}</small></button>`).join('')
+          : `<div class="kosong"><i class="bi bi-check2-circle" aria-hidden="true"></i><b>Tidak ada yang mendesak hari ini.</b></div>`}</div>
     </section>
 
     <div class="kpi-grid empat meja">
@@ -81,17 +101,26 @@ function renderDashboard(d) {
     <div class="dash-2">
       <div class="dash-k">
         <section class="card-x" id="kartuRekap" aria-label="Rekap anggaran"></section>
-        ${aiSiap() ? kartuAi(f.tim) : kartuStatus}
+        <div class="dash-dua">${kartuStatus}${kartuTimBelum(filterTrx(d.trx, { tim: f.tim, from: f.from, to: f.to }))}</div>
+        ${kartuAi(f.tim)}
       </div>
       <div class="dash-k samping">
-        <section class="card-x"><div class="card-h"><h3>Serapan kumulatif</h3><button type="button" class="btn btn-xs btn-ghost no-print" onclick="App.dashTabel('serap')">${st.tabel.serap ? 'Lihat grafik' : 'Lihat sebagai tabel'}</button></div>
+        <section class="card-x"><div class="card-h"><h3>Serapan kumulatif</h3><button type="button" class="btn btn-xs btn-ghost no-print" onclick="App.dashTabel('serap')">${st.tabel.serap ? 'Lihat grafik' : 'Lihat tabel'}</button></div>
           <div class="card-b" id="dSerap"></div></section>
-        ${aiSiap() ? kartuStatus : ''}${kartuOps}
+        ${kartuOps}
       </div>
     </div></div>`;
   gambarRekap(r);
   gambarSerap(r);
   gambarStatus(filterTrx(d.trx, { tim: f.tim, from: f.from, to: f.to }));
+}
+
+/** Di samping status: berkas yang belum punya SPP per tim, supaya langsung terlihat siapa yang perlu dibantu. */
+function kartuTimBelum(list) {
+  const g = belumSppPerTim(list), maks = Math.max(1, ...g.map(x => x.n)), tot = sumBy(g, x => x.n);
+  return `<section class="card-x"><div class="card-h"><h3>Belum selesai per tim</h3><span class="card-sub">${tot ? `${fmtNum(tot)} berkas belum SPP` : ''}</span></div><div class="card-b">${g.length ? `<div class="mt-list">${g.map(x => `<button type="button" class="mt-row" onclick="S.state.pw=null;App.go('perwab',{perwab:'PROSES',tim:'${attr(x.tim)}'})" aria-label="${attr((x.tim === '-' ? 'Ops' : M.timKode(x.tim)) + ', ' + x.n + ' berkas senilai ' + rpText(x.rp) + (x.telat ? ', ' + x.telat + ' lewat tenggat, terlama ' + x.maks + ' hari kerja' : ''))}">
+      ${x.tim === '-' ? '<span class="chip-tim">Ops</span>' : chipTim(x.tim)}<span class="mt-bar" style="--l:${(x.n / maks * 100).toFixed(1)}%"><i style="width:${(x.telat / maks * 100).toFixed(1)}%"></i></span><span class="mt-n">${x.telat ? `<b class="neg">${fmtNum(x.telat)}</b><small>/${fmtNum(x.n)}</small>` : `<b>${fmtNum(x.n)}</b>`}</span><span class="mt-rp angka">${rpShort(x.rp)}</span></button>`).join('')}</div>
+      <p class="mt-ket"><span class="mt-k l"></span>lewat tenggat <span class="mt-k"></span>masih dalam batas</p>` : `<div class="kosong-kecil"><i class="bi bi-check2-circle" aria-hidden="true"></i>Semua berkas sudah punya SPP.</div>`}</div></section>`;
 }
 
 // ── Rekap anggaran: Per Tim · Per PIC · Per Akun Belanja ─────────────────
@@ -109,10 +138,10 @@ function gambarRekap(r) {
   const urut = (list) => st.urut ? list.slice().sort((a, b) => (typeof nilai(a) === 'string' ? cmp(nilai(a), nilai(b)) : nilai(a) - nilai(b)) * st.arah) : list;
   const kol = [['nama', { tim: 'Tim', pic: 'PIC', akun: 'Akun belanja' }[mode], ''], ['pagu', 'Pagu (Rp)', 'r'], ['real', 'Realisasi', 'r'], ['sisa', 'Sisa', 'r'], ['pct', 'Serapan', '']].concat(mode === 'pic' ? [['belum', 'Belum lengkap', 'r']] : []).concat([['status', 'Status', '']]);
   const buka = (g, akun) => `App.keAnggaran('','${mode === 'tim' ? g.id || '-' : g.tim || (mode === 'akun' ? '-' : '')}','${mode === 'pic' ? g.id || '-' : ''}','${akun || ''}')`;
-  const angka = (g) => `<td class="r">${fmtNum(g.pagu)}</td><td class="r">${fmtNum(g.real)}</td><td class="r"><span class="${g.sisa < 0 ? 'neg' : ''}">${fmtNum(g.sisa)}</span></td><td>${barRow(g.pct, { thin: true, cls: statusGabung(g).bar, label: 'Serapan' })}</td>${mode === 'pic' ? `<td class="r">${g.belum ? fmtNum(g.belum) + ' berkas' : '0'}</td>` : ''}<td>${statusGabung(g).badge}</td>`;
+  const angka = (g) => `<td class="r">${fmtNum(g.pagu)}</td><td class="r">${fmtNum(g.real)}</td><td class="r"><span class="${g.sisa < 0 ? 'neg' : ''}">${fmtNum(g.sisa)}</span></td><td>${barRow(g.pct, { thin: true, cls: statusGabung(g).bar, label: 'Serapan' })}</td>${mode === 'pic' ? `<td class="r">${g.belum ? fmtNum(g.belum) + ' berkas' : '0'}</td>` : ''}<td class="sel-st">${statusGabung(g).ikon}</td>`;
   const baris = (g, i) => `<tr><td><button type="button" class="rk-nama" data-fk="rk-${attr((g.tim || '') + g.id)}" onclick="${buka(g)}"><span class="sw" style="background:${(mode === 'tim' ? g.id : g.tim) ? M.timColor(mode === 'tim' ? g.id : g.tim) : 'var(--border-input)'}"></span><span>${esc(rekapNama(g, mode))}<small>${esc(mode === 'tim' ? (M.tim(g.id) || {}).nama || 'Kode tanpa tim, atur di Pemetaan' : 'Tim ' + (M.timKode(g.tim) || 'belum dipetakan'))}</small></span></button></td>${angka(g)}</tr>`;
   let isi, kartu;
-  const kartuBaris = (g, judul, sub, fn) => `<button type="button" class="ak" onclick="${fn}"><span class="ak-t"><b>${judul}<small class="d-block text-muted fw-normal">${sub}</small></b>${statusGabung(g).badge}</span>
+  const kartuBaris = (g, judul, sub, fn) => `<button type="button" class="ak" onclick="${fn}"><span class="ak-t"><b>${judul}<small class="d-block text-muted fw-normal">${sub}</small></b>${statusGabung(g).ikonHp}</span>
       <span class="ak-3"><span><small>Pagu</small>${rpShort(g.pagu)}</span><span><small>Realisasi</small>${rpShort(g.real)}</span><span class="${g.sisa < 0 ? 'neg' : ''}"><small>Sisa</small>${rpShort(g.sisa)}</span></span>${barRow(g.pct, { thin: true, cls: statusGabung(g).bar, label: 'Serapan' })}</button>`;
   const susah = (list) => list.slice().sort((a, b) => b.nMinus - a.nMinus || b.nTipis - a.nTipis || (b.pct || 0) - (a.pct || 0));
   if (mode === 'akun') {
@@ -133,7 +162,7 @@ function gambarRekap(r) {
       <div class="subtabs hide-mobile" role="group" aria-label="Pilih rekap">${REKAP_TAB.map(t => `<button type="button" class="subtab ${t[0] === mode ? 'active' : ''}" aria-pressed="${t[0] === mode}" data-fk="rt-${t[0]}" onclick="App.dashRekap('${t[0]}')">${t[1]}</button>`).join('')}</div>
       <div class="kanan"><select class="form-select only-mobile" aria-label="Pilih rekap" onchange="App.dashRekap(this.value)">${selectOpts(REKAP_TAB.map(t => ({ value: t[0], label: t[1] })), mode)}</select>
         <button type="button" class="btn btn-sm btn-outline no-print" onclick="App.unduhRekap()"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Excel</button></div></div>
-    ${r.nKode ? `<div class="ang-tabel tbl-wrap"><table class="tbl tree tbl-rekap"><caption class="visually-hidden">Rekap anggaran Non Ops dalam rupiah</caption><thead><tr>${kol.map(k => `<th scope="col" class="${k[2]}" aria-sort="${st.urut === k[0] ? (st.arah > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-btn" data-sort="${k[0]}" onclick="App.dashUrut('${k[0]}')">${k[1]}<i class="bi ${st.urut === k[0] ? (st.arah > 0 ? 'bi-arrow-up' : 'bi-arrow-down') : 'bi-arrow-down-up'} sort-i" aria-hidden="true"></i></button></th>`).join('')}</tr></thead>
+    ${r.nKode ? `<div class="ang-tabel tbl-wrap"><table class="tbl tree tbl-rekap"><caption class="visually-hidden">Rekap anggaran Non Ops dalam rupiah</caption><thead><tr>${kol.map(k => `<th scope="col" class="${k[2]} ${k[0] === 'status' ? 'sel-st' : ''}" aria-sort="${st.urut === k[0] ? (st.arah > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-btn" data-sort="${k[0]}" onclick="App.dashUrut('${k[0]}')">${k[1]}<i class="bi ${st.urut === k[0] ? (st.arah > 0 ? 'bi-arrow-up' : 'bi-arrow-down') : 'bi-arrow-down-up'} sort-i" aria-hidden="true"></i></button></th>`).join('')}</tr></thead>
       <tbody>${isi}</tbody><tfoot><tr><td>Total</td>${angka(Object.assign({}, r, { belum: mode === 'pic' ? sumBy(r.perPic, x => x.belum) : 0 }))}</tr></tfoot></table></div>
       <div class="ang-kartu p-2">${kartu}</div>` : kosong}`;
 }
@@ -175,26 +204,33 @@ function gambarStatus(list) {
 
 // ── Analisis singkat dengan AI (atas permintaan) ────────────────────────
 function aiSiap() { return isLogged() && hasPerm('ai.pakai') && /^(Y|YA|1|TRUE)$/i.test(String((S.boot.settings || {}).ai_aktif || '')); }
-function kartuAi(tim) {
+/** Kartu analisis AI. jenis: dash (dashboard) atau gap (halaman Analisis GAP). */
+const AI_KARTU = {
+  dash: { id: 'kartuAi', aksi: 'dash.analisis', judul: 'Analisis singkat', ajak: 'AI membaca ringkasan anggaran ini lalu menuliskan temuan dan saran. Angkanya diambil dari server.', tunggu: 'Sedang membaca data anggaran. Biasanya kurang dari setengah menit.', tim: () => dashState().tim },
+  gap: { id: 'kartuAiGap', aksi: 'gap.analisis', judul: 'Analisis GAP oleh AI', ajak: 'AI membandingkan SP2D di aplikasi dengan SP2D di SAKTI, lalu menjelaskan letak selisih dan langkah pencocokannya.', tunggu: 'Sedang membandingkan aplikasi dan SAKTI. Biasanya kurang dari setengah menit.', tim: () => angFilterState().tim }
+};
+function kartuAi(tim, jenis) {
   if (!aiSiap()) return '';
-  const a = (S.state.ai || {})[S.ta + '|' + (tim || '')];
-  const kepala = (ket, tombol) => `<div class="ai-h"><span class="ai-ik"><i class="bi bi-stars" aria-hidden="true"></i></span><div class="flex-grow-1"><h2>Analisis singkat</h2><div class="ai-ket">${ket}</div></div>${tombol}</div>`;
-  if (!a) return `<section class="ai-kartu no-print" id="kartuAi" aria-label="Analisis singkat">${kepala('AI membaca ringkasan anggaran ini lalu menuliskan temuan dan saran. Angkanya diambil dari server.', `<button type="button" class="btn btn-sm btn-primary" onclick="App.analisis()">Buat analisis</button>`)}</section>`;
-  if (a.memuat) return `<section class="ai-kartu" id="kartuAi" aria-label="Analisis singkat" aria-busy="true">${kepala('Sedang membaca data anggaran. Biasanya kurang dari setengah menit.', '')}<div class="mt-3"><div class="sk sk-line"></div><div class="sk sk-line"></div><div class="sk sk-line" style="width:60%"></div></div></section>`;
-  if (a.galat) return `<section class="ai-kartu" id="kartuAi" aria-label="Analisis singkat">${kepala(esc(a.galat), `<button type="button" class="btn btn-sm btn-outline" onclick="App.analisis()">Coba lagi</button>`)}</section>`;
+  jenis = jenis || 'dash';
+  const K = AI_KARTU[jenis], a = (S.state.ai || {})[jenis + '|' + S.ta + '|' + (tim || '')], buka = (sibuk, cls) => `<section class="ai-kartu${cls || ''}" id="${K.id}" aria-label="${K.judul}"${sibuk ? ' aria-busy="true"' : ''}>`;
+  const kepala = (ket, tombol) => `<div class="ai-h"><span class="ai-ik"><i class="bi bi-stars" aria-hidden="true"></i></span><div class="flex-grow-1"><h2>${K.judul}</h2><div class="ai-ket">${ket}</div></div>${tombol}</div>`;
+  if (!a) return `${buka(0, ' no-print')}${kepala(K.ajak, `<button type="button" class="btn btn-sm btn-primary" onclick="App.analisis(false,'${jenis}')">Buat analisis</button>`)}</section>`;
+  if (a.memuat) return `${buka(1)}${kepala(K.tunggu, '')}<div class="mt-3"><div class="sk sk-line"></div><div class="sk sk-line"></div><div class="sk sk-line" style="width:60%"></div></div></section>`;
+  if (a.galat) return `${buka()}${kepala(esc(a.galat), `<button type="button" class="btn btn-sm btn-outline" onclick="App.analisis(false,'${jenis}')">Coba lagi</button>`)}</section>`;
   const nada = { GENTING: badge('danger', 'Genting'), PERHATIAN: badge('warning', 'Perhatian'), BAIK: badge('success', 'Baik') };
-  return `<section class="ai-kartu" id="kartuAi" aria-label="Analisis singkat">${kepala(`Ditulis AI pada ${esc(tglIndo(a.dibuat))} pukul ${esc(String(a.dibuat).slice(11, 16).replace(':', '.'))}. Sisa hari ini ${fmtNum(a.sisa_harian)} kali. Periksa dulu sebelum dipakai mengambil keputusan.`, `<button type="button" class="btn btn-sm btn-outline no-print" onclick="App.analisis(true)">Perbarui</button>`)}
+  return `${buka()}${kepala(`Ditulis ${a.penyedia ? esc(a.penyedia) : 'AI'} pada ${esc(tglIndo(a.dibuat))} pukul ${esc(String(a.dibuat).slice(11, 16).replace(':', '.'))}. Sisa hari ini ${fmtNum(a.sisa_harian)} kali. Periksa dulu sebelum dipakai mengambil keputusan.`, `<button type="button" class="btn btn-sm btn-outline no-print" onclick="App.analisis(true,'${jenis}')">Perbarui</button>`)}
     <p class="mt-3 mb-0">${esc(a.ringkasan)}</p>
     <div class="ai-temuan">${(a.temuan || []).map(t => `<div>${nada[t.nada] || nada.PERHATIAN}<b>${esc(t.judul)}</b><p>${esc(t.isi)}</p></div>`).join('')}</div>
     ${(a.saran || []).length ? `<b>Saran</b><ol class="ai-saran mt-1">${a.saran.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</section>`;
 }
-App.analisis = async function (ulang) {
-  const tim = dashState().tim, k = S.ta + '|' + (tim || ''), lama = (S.state.ai || {})[k];
+App.analisis = async function (ulang, jenis) {
+  jenis = jenis || 'dash';
+  const K = AI_KARTU[jenis], tim = K.tim(), k = jenis + '|' + S.ta + '|' + (tim || ''), lama = (S.state.ai || {})[k];
   S.state.ai = S.state.ai || {};
   if (lama && lama.memuat) return;
-  const gambar = () => { const e = document.getElementById('kartuAi'); if (e && dashState().tim === tim) e.outerHTML = kartuAi(tim); };
+  const gambar = () => { const e = document.getElementById(K.id); if (e && K.tim() === tim) e.outerHTML = kartuAi(tim, jenis); };
   S.state.ai[k] = { memuat: true }; gambar();
-  try { S.state.ai[k] = await api('dash.analisis', { tim_id: tim, ulang: !!ulang }); umumkan('Analisis selesai'); }
+  try { S.state.ai[k] = await api(K.aksi, { tim_id: tim, ulang: !!ulang }, { silent: true, timeout: 150000 }); umumkan('Analisis selesai'); }
   catch (e) { if (lama && !lama.galat) { S.state.ai[k] = lama; toast('warning', 'Analisis belum bisa diperbarui', e.message); } else S.state.ai[k] = { galat: e.message }; }
   gambar();
 };
