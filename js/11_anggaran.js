@@ -71,14 +71,26 @@ function treeTools(id) {
         <li><button type="button" class="dropdown-item" onclick="App.treeExport('${id}','sheet')"><i class="bi bi-google" aria-hidden="true"></i> Google Sheet${isLogged() ? '' : ' (perlu masuk)'}</button></li>
         <li><button type="button" class="dropdown-item" onclick="App.print()"><i class="bi bi-printer" aria-hidden="true"></i> Cetak halaman ini</button></li></ul></div></div>`;
 }
-/** Tim & PIC suatu baris: komponen menampilkan pasangan utamanya; subkomponen hanya bila berbeda (pengecualian). */
-function timSet(n) { if (n._tim) return n._tim; const m = {}; const w = (x) => x.children.length ? x.children.forEach(w) : (() => { const k = (x.row.tim || '') + '|' + (x.row.pic || ''); m[k] = (m[k] || 0) + 1; })(); w(n); const k = Object.keys(m).sort((a, b) => m[b] - m[a]); return n._tim = { utama: k[0] || '|', n: k.length }; }
+/** Tim & PIC suatu baris. Komponen yang subkomponennya dipegang beberapa tim menyebut semua timnya, sebarannya tampil di subkomponen. */
+function timSet(n) {
+  if (n._tim) return n._tim;
+  const m = {}, w = (x) => { if (x.children.length) x.children.forEach(w); else { const k = (x.row.tim || '') + '|' + (x.row.pic || ''); m[k] = (m[k] || 0) + 1; } }; w(n);
+  const k = Object.keys(m).sort((a, b) => m[b] - m[a]);
+  return n._tim = { utama: k[0] || '|', n: k.length, tim: timUrut([...new Set(k.map(x => x.split('|')[0]))]) };
+}
+/** Urutan tim mengikuti urutan di master; yang belum dipetakan paling akhir. */
+function timUrut(ids) { const u = (S.boot.tim || []).map(t => t.tim_id); return ids.sort((a, b) => (a ? u.indexOf(a) : 999) - (b ? u.indexOf(b) : 999)); }
+/** "MKS/JFKD/RBL" dengan warna tiap tim. */
+function timGabung(ids) { return `<span class="tim-gabung">${ids.map(t => `<span style="--tw:${attr(M.timColor(t))}">${esc(t ? M.timKode(t) : 'Belum')}</span>`).join('<i aria-hidden="true">/</i>')}</span>`; }
 function kolTim(idx) {
   return { label: 'Tim dan PIC', tim: true, html: n => {
     if (n.total) return '';
-    const t = timSet(n), [tim, pic] = t.utama.split('|');
-    if (n.lvl > 3) { const induk = idx[n.id.split('.').slice(0, 4).join('.')]; if (induk && timSet(induk).utama === t.utama && t.n === 1) return ''; }
-    return `${chipTim(tim)}${pic ? `<span class="cell-sub d-block">${esc(M.picKode(pic))}</span>` : ''}${n.lvl === 3 && t.n > 1 ? `<span class="cell-sub d-block">+${t.n - 1}&nbsp;pengecualian</span>` : ''}`;
+    const t = timSet(n), [tim, pic] = t.utama.split('|'), satu = `${chipTim(tim)}${pic ? `<span class="cell-sub d-block">${esc(M.picKode(pic))}</span>` : ''}`;
+    if (n.lvl === 3) return t.tim.length > 1 ? timGabung(t.tim) : t.n > 1 ? `${chipTim(tim)}<span class="cell-sub d-block">${t.n}&nbsp;PIC</span>` : satu;
+    const p = n.id.split('.'), komp = idx[p.slice(0, 4).join('.')], sub = idx[p.slice(0, 5).join('.')];
+    if (n.lvl === 4) return !komp || timSet(komp).n > 1 ? (t.tim.length > 1 ? timGabung(t.tim) : satu) : '';
+    if (n.lvl === 5) return !sub || timSet(sub).n > 1 ? satu : '';
+    return satu;
   } };
 }
 /** Status suatu baris: komponen & subkomponen menyebut jumlah kode bermasalah di dalamnya. */

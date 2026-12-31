@@ -341,7 +341,6 @@ App.migExportSkip = async function () {
 };
 
 // ═════ Backup & Restore ═════
-PAGES['adm-backup'] = () => withAdmin('adm.backup.list', {}, renderBackup);
 function renderBackup(list) {
   const auto = list.filter(b => /^\[OTOMATIS\]/.test(b.name)).length;
   document.getElementById('view').innerHTML = admHead('Backup dan Pemulihan', 'Otomatis tiap Minggu pukul 02.00, disimpan ' + (S.boot.settings.backup_simpan || '8') + ' yang terakhir',
@@ -351,6 +350,9 @@ function renderBackup(list) {
     <div class="card-x pad border-danger-soft"><div class="d-flex gap-3 align-items-start flex-wrap"><div class="flex-grow-1 min-w-0"><h3 class="h6 fw-bold text-danger mb-1">Kosongkan data TA ${S.ta}</h3>
       <p class="small text-muted mb-0">Menghapus transaksi, dan bila dipilih juga kode anggaran. Backup dibuat lebih dulu, log tetap ada.</p></div>
       <button type="button" class="btn btn-danger" onclick="App.bkReset()">Kosongkan…</button></div></div>`;
+  tabelBackup(list);
+}
+function tabelBackup(list) {
   Tbl.render('tblBk', {
     rows: list, pageSize: 20, emptyText: 'Belum ada backup', emptySub: 'Backup pertama dibuat otomatis hari Minggu, atau buat sekarang.',
     cols: [

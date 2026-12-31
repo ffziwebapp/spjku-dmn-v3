@@ -20,7 +20,7 @@ const AdmCache = {
   },
   clear() { this.mem = {}; }
 };
-const ADM_LABEL = { 'adm.users.list': 'Memuat data pengguna…', 'adm.roles.get': 'Memuat hak akses…', 'adm.master.get': 'Memuat master data…', 'adm.ang.list': 'Memuat kode anggaran & pagu…',
+const ADM_LABEL = { 'sistem.pantau': 'Memeriksa semua layanan…', 'db.info': 'Memuat keadaan database…', 'db.harianList': 'Memuat daftar cadangan…', 'adm.users.list': 'Memuat data pengguna…', 'adm.roles.get': 'Memuat hak akses…', 'adm.master.get': 'Memuat master data…', 'adm.ang.list': 'Memuat kode anggaran & pagu…',
   'adm.ta.list': 'Memuat tahun anggaran…', 'adm.backup.list': 'Memuat daftar backup…', 'adm.settings.get': 'Memuat pengaturan…', 'adm.log.list': 'Memuat log aktivitas…', 'map.list': 'Memuat pemetaan…', 'notif.kontakList': 'Memuat kontak…' };
 async function withAdmin(action, payload, render) {
   const view = document.getElementById('view');

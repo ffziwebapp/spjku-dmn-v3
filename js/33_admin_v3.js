@@ -23,30 +23,44 @@ function petaUbah(kunci, isi) {
   const st = S.state.peta, a = st.asal[kunci];
   if (isi.hapus ? !a : a && a.tim_id === isi.tim_id && (a.pic_id || '') === (isi.pic_id || '')) delete st.ubah[kunci]; else st.ubah[kunci] = Object.assign({ kunci }, isi);
 }
+/** Pemetaan yang berlaku untuk suatu subkomponen: pengaturannya sendiri, selain itu ikut komponennya. */
+function petaSub(s) { return petaIsi(s) || petaIsi(s.split('.').slice(0, 4).join('.')) || {}; }
+function petaBelumLengkap(k) { return Object.keys(k.sub).some(s => !petaSub(s).tim_id); }
 function drawPeta() {
   if (S.route !== 'adm-peta') return;
-  const st = S.state.peta, semua = petaKomponen(), belum = semua.filter(k => !(petaIsi(k.kunci) || {}).tim_id).length, q = st.q.toLowerCase(), kec = (k) => Object.keys(k.sub).filter(s => petaIsi(s));
-  const rows = semua.filter(k => { const m = petaIsi(k.kunci) || {}; return (!st.belum || !m.tim_id) && (!st.tim || m.tim_id === st.tim || kec(k).some(s => petaIsi(s).tim_id === st.tim)) && (!q || (k.kunci + ' ' + k.nama + ' ' + Object.keys(k.sub).map(s => k.sub[s].nama).join(' ')).toLowerCase().indexOf(q) >= 0); });
-  const pilih = (kunci, nama) => { const m = petaIsi(kunci) || {}; return `<select class="form-select" id="pt-${attr(kunci)}" aria-label="Tim untuk ${attr(nama)}" onchange="App.petaTim('${attr(kunci)}',this.value)">${selectOpts((S.boot.tim || []).filter(t => t.aktif !== false || t.tim_id === m.tim_id).map(t => ({ value: t.tim_id, label: t.kode })), m.tim_id || '', { empty: 'Pilih tim' })}</select><select class="form-select" id="pp-${attr(kunci)}" aria-label="PIC untuk ${attr(nama)}" ${m.tim_id ? '' : 'disabled'} onchange="App.petaPic('${attr(kunci)}',this.value)">${selectOpts(m.tim_id ? M.picOpts(m.tim_id) : [], m.pic_id || '', { empty: 'Tanpa PIC' })}</select>`; };
+  const st = S.state.peta, semua = petaKomponen(), belum = semua.filter(petaBelumLengkap).length, q = st.q.toLowerCase();
+  const rows = semua.filter(k => { const subs = Object.keys(k.sub); return (!st.belum || petaBelumLengkap(k)) && (!st.tim || subs.some(s => petaSub(s).tim_id === st.tim)) && (!q || (k.kunci + ' ' + k.nama + ' ' + subs.map(s => k.sub[s].nama).join(' ')).toLowerCase().indexOf(q) >= 0); });
+  const pilih = (kunci, nama, m, kosong) => `<select class="form-select" id="pt-${attr(kunci)}" aria-label="Tim untuk ${attr(nama)}" onchange="App.petaTim('${attr(kunci)}',this.value)">${selectOpts((S.boot.tim || []).filter(t => t.aktif !== false || t.tim_id === m.tim_id).map(t => ({ value: t.tim_id, label: t.kode })), m.tim_id || '', { empty: kosong || 'Pilih tim' })}</select><select class="form-select" id="pp-${attr(kunci)}" aria-label="PIC untuk ${attr(nama)}" ${m.tim_id ? '' : 'disabled'} onchange="App.petaPic('${attr(kunci)}',this.value)">${selectOpts(m.tim_id ? M.picOpts(m.tim_id) : [], m.pic_id || '', { empty: 'Tanpa PIC' })}</select>`;
   const baris = (k) => {
-    const subs = Object.keys(k.sub).sort(), ada = kec(k), bisa = subs.filter(s => ada.indexOf(s) < 0), m = petaIsi(k.kunci);
-    return `<article class="peta-baris ${st.ubah[k.kunci] || subs.some(s => st.ubah[s]) ? 'berubah' : ''}"><div class="peta-isi"><div class="min-w-0"><b>${esc(k.nama)}</b><div class="cell-sub"><span class="mono">${esc(k.kunci)}</span> · pagu ${rpShort(k.pagu)}${m && m.tim_id ? '' : ' ' + badge('warning', 'Belum ada tim')}</div></div>${pilih(k.kunci, k.nama)}</div>
-      ${ada.map(s => { const b = k.sub[s]; return `<div class="peta-isi kecuali"><div class="min-w-0"><b>${esc(b.huruf)}${b.nama ? '. ' + esc(b.nama) : ''}</b><div class="cell-sub">Pengecualian · ${fmtNum(b.kode)} kode · pagu ${rpShort(b.pagu)}</div></div>${pilih(s, 'subkomponen ' + b.huruf)}<button type="button" class="buka" onclick="App.petaHapus('${attr(s)}')" aria-label="Hapus pengecualian ${attr(b.huruf)}"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>`; }).join('')}
-      ${bisa.length && subs.length > 1 && m && m.tim_id ? (st.buka[k.kunci] ? `<div class="peta-tambah"><label for="ptb-${attr(k.kunci)}">Subkomponen yang timnya berbeda</label><select class="form-select" id="ptb-${attr(k.kunci)}" onchange="App.petaTambah('${attr(k.kunci)}',this.value)">${selectOpts(bisa.map(s => ({ value: s, label: k.sub[s].huruf + (k.sub[s].nama ? '. ' + k.sub[s].nama : '') })), '', { empty: 'Pilih subkomponen' })}</select></div>` : `<button type="button" class="btn btn-sm btn-ghost peta-plus" onclick="S.state.peta.buka['${attr(k.kunci)}']=1;drawPeta()"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah pengecualian</button>`) : ''}</article>`;
+    const subs = Object.keys(k.sub).sort(), berubah = st.ubah[k.kunci] || subs.some(s => st.ubah[s]), kepala = `<b>${esc(k.nama)}</b><div class="cell-sub"><span class="mono">${esc(k.kunci)}</span> · pagu ${rpShort(k.pagu)}${petaBelumLengkap(k) ? ' ' + badge('warning', 'Belum ada tim') : ''}</div>`;
+    if (subs.length < 2) return `<article class="peta-baris ${berubah ? 'berubah' : ''}"><div class="peta-isi"><div class="min-w-0">${kepala}</div>${pilih(k.kunci, k.nama, petaSub(subs[0]))}</div></article>`;
+    const buka = !!st.buka[k.kunci], tim = timUrut([...new Set(subs.map(s => petaSub(s).tim_id || ''))]), rata = [...new Set(subs.map(s => (petaSub(s).tim_id || '') + '|' + (petaSub(s).pic_id || '')))];
+    return `<article class="peta-baris ${berubah ? 'berubah' : ''}"><button type="button" class="peta-kepala" id="pk-${attr(k.kunci)}" aria-expanded="${buka}" onclick="App.petaBuka('${attr(k.kunci)}')"><span class="min-w-0">${kepala}</span>${timGabung(tim)}<span class="peta-n">${fmtNum(subs.length)} subkomponen <i class="bi bi-chevron-${buka ? 'up' : 'down'}" aria-hidden="true"></i></span></button>
+      ${buka ? `<div class="peta-sub"><div class="peta-isi rata"><div class="min-w-0">Samakan semua subkomponen</div>${pilih(k.kunci, 'semua subkomponen ' + k.nama, rata.length === 1 ? { tim_id: rata[0].split('|')[0], pic_id: rata[0].split('|')[1] } : {}, rata.length === 1 ? '' : 'Berbeda-beda')}</div>${subs.map(s => { const b = k.sub[s]; return `<div class="peta-isi"><div class="min-w-0"><b>${esc(b.huruf)}${b.nama ? '. ' + esc(b.nama) : ''}</b><div class="cell-sub">${fmtNum(b.kode)} kode · pagu ${rpShort(b.pagu)}</div></div>${pilih(s, 'subkomponen ' + b.huruf, petaSub(s))}</div>`; }).join('')}</div>` : ''}</article>`;
   };
-  document.getElementById('view').innerHTML = admHead('Pemetaan Tim/PIC', 'Atur per komponen. Kode anggaran dan transaksinya mengikuti sendiri', `<button type="button" class="btn btn-ghost" onclick="App.petaSusun()">Susun dari data lama</button>`) +
+  document.getElementById('view').innerHTML = admHead('Pemetaan Tim/PIC', 'Atur per komponen, atau per subkomponen bila timnya berbeda. Kode anggaran dan transaksinya mengikuti sendiri', `<button type="button" class="btn btn-ghost" onclick="App.petaSusun()">Susun dari data lama</button>`) +
     (Object.keys(st.asal).length ? '' : `<div class="alert-x info mb-3"><div class="ai"><i class="bi bi-diagram-2" aria-hidden="true"></i></div><div class="flex-grow-1"><b>Pemetaan TA ${S.ta} belum dibuat</b><div class="small">Bisa disusun otomatis dari tim yang sudah melekat di tiap kode anggaran, lalu Anda periksa.</div></div><button type="button" class="btn btn-sm btn-primary" onclick="App.petaSusun()">Susun otomatis</button></div>`) +
-    ringkasBar(`${fmtNum(semua.length)} komponen`, `${fmtNum(Object.keys(st.asal).filter(k => k.split('.').length === 5).length)} pengecualian`, rbChip(st.belum, belum ? 'warning' : 'success', belum ? 'bi-exclamation-triangle' : 'bi-check2-circle', belum ? `${fmtNum(belum)} belum ada tim` : 'Semua sudah ada tim', 'App.petaAtur({belum:!S.state.peta.belum})')) + `
+    ringkasBar(`${fmtNum(semua.length)} komponen`, `${fmtNum(semua.filter(k => new Set(Object.keys(k.sub).map(s => petaSub(s).tim_id || '')).size > 1).length)} dipegang beberapa tim`, rbChip(st.belum, belum ? 'warning' : 'success', belum ? 'bi-exclamation-triangle' : 'bi-check2-circle', belum ? `${fmtNum(belum)} belum ada tim` : 'Semua sudah ada tim', 'App.petaAtur({belum:!S.state.peta.belum})')) + `
     <section class="card-x"><div class="filter-bar f-aju"><input type="search" class="form-control" id="ptQ" style="max-width:340px" placeholder="Cari komponen atau kode" aria-label="Cari komponen atau kode" value="${attr(st.q)}" onchange="App.petaAtur({q:this.value})"><select class="form-select" id="ptTim" style="max-width:200px" aria-label="Tim" onchange="App.petaAtur({tim:this.value})">${selectOpts(M.timOpts(), st.tim, { empty: 'Semua tim' })}</select></div>
       <div class="peta">${rows.map(baris).join('') || emptyState('bi-diagram-2', 'Tidak ada komponen yang cocok')}</div></section><div id="petaBawah">${petaBawah()}</div>`;
 }
 function petaBawah() { const n = Object.keys(S.state.peta.ubah).length; return n ? bilahAju(`<b>${fmtNum(n)} perubahan</b><span>Belum disimpan. Lihat dulu dampaknya ke angka tiap tim</span>`, `<button type="button" class="btn btn-ghost" onclick="S.state.peta.ubah={};drawPeta()">Buang</button><button type="button" class="btn btn-primary" id="petaLihat" onclick="App.petaDampak()">Lihat dampak <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`) : ''; }
 App.petaAtur = function (o) { Object.assign(S.state.peta, o); petaGambar(); };
 function petaGambar(fokus) { const a = fokus || (document.activeElement || {}).id; drawPeta(); const e = a && document.getElementById(a); if (e) e.focus({ preventScroll: true }); }
-App.petaTim = function (k, v) { if (!v) { if (k.split('.').length === 5) petaUbah(k, { hapus: true }); else toast('info', 'Komponen harus punya tim'); } else petaUbah(k, { tim_id: v, pic_id: '' }); petaGambar(v ? 'pp-' + k : ''); };
-App.petaPic = function (k, v) { petaUbah(k, { tim_id: petaIsi(k).tim_id, pic_id: v }); petaGambar(); };
-App.petaHapus = function (k) { petaUbah(k, { hapus: true }); petaGambar(); };
-App.petaTambah = function (induk, k) { if (!k) return; const m = petaIsi(induk); delete S.state.peta.buka[induk]; S.state.peta.ubah[k] = { kunci: k, tim_id: m.tim_id, pic_id: m.pic_id || '' }; petaGambar('pt-' + k); };
+App.petaBuka = function (k) { const b = S.state.peta.buka; if (b[k]) delete b[k]; else b[k] = 1; petaGambar('pk-' + k); };
+/** Atur tim/PIC. Subkomponen yang sama dengan komponennya tidak perlu dicatat sendiri; mengatur komponen berarti menyamakan semua subkomponennya. */
+function petaAturSatu(k, tim, pic) {
+  const st = S.state.peta;
+  if (k.split('.').length === 4) {
+    petaUbah(k, { tim_id: tim, pic_id: pic });
+    new Set(Object.keys(st.asal).concat(Object.keys(st.ubah)).filter(x => x.startsWith(k + '.'))).forEach(x => petaUbah(x, { hapus: true }));
+  } else {
+    const induk = petaIsi(k.split('.').slice(0, 4).join('.'));
+    if (induk && induk.tim_id === tim && (induk.pic_id || '') === pic) petaUbah(k, { hapus: true }); else petaUbah(k, { tim_id: tim, pic_id: pic });
+  }
+}
+App.petaTim = function (k, v) { if (v) petaAturSatu(k, v, ''); else toast('info', 'Pilih salah satu tim'); petaGambar(v ? 'pp-' + k : 'pt-' + k); };
+App.petaPic = function (k, v) { const m = k.split('.').length === 5 ? petaSub(k) : petaIsi(k) || petaSub(Object.keys(petaKomponen().find(x => x.kunci === k).sub)[0]); petaAturSatu(k, m.tim_id, v); petaGambar('pp-' + k); };
 /** Tabel dampak per tim: pagu dan realisasi sebelum dan sesudah. Jumlah seluruhnya harus tetap sama. */
 function petaTabelDampak(x) {
   const beda = (a, b) => a === b ? rp(b) : `${rp(b)}<div class="cell-sub ${b < a ? 'neg' : ''}">${b > a ? '+' : '-'}${rpShort(Math.abs(b - a))}</div>`;

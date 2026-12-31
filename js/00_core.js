@@ -10,7 +10,7 @@
 
 const App = window.App = {};
 const CONFIG = window.SPJKU_CONFIG || {};
-const APP_BUILD = '3.1.0';
+const APP_BUILD = '3.2.0';
 
 const S = {
   boot: { settings: {} },   // diisi dari pub.bootstrap saat layar pemuatan
@@ -238,7 +238,7 @@ window.SPJKU_PERF = {
 };
 
 /** Aksi baca (aman diulang & digabung). */
-const READ_RE = /^(ping|multi|sync|map\.(list|pratinjau)|notif\.(kontakList|pratinjau|riwayat)|sistem\.rahasiaInfo|ai\.(list|model)|v2\.pindai|pub\.(bootstrap|snapshot)|auth\.me|trx\.(list|get|extra|fileData)|batch\.(list|file)|ws\.(users|summary)|sp2d\.history|adm\.(users\.list|roles\.get|master\.get|ang\.list|ta\.list|backup\.list|settings\.get|log\.list|system\.info))$/;
+const READ_RE = /^(ping|multi|sync|map\.(list|pratinjau)|notif\.(kontakList|pratinjau|riwayat)|sistem\.rahasiaInfo|ai\.(list|model)|v2\.pindai|pub\.(bootstrap|snapshot)|auth\.me|trx\.(list|get|extra|fileData)|batch\.(list|file)|ws\.(users|summary)|sp2d\.history|adm\.(users\.list|roles\.get|master\.get|ang\.list|ta\.list|backup\.list|settings\.get|log\.list|system\.info)|db\.(info|harianList|harianIsi)|riwayat\.list|sistem\.pantau)$/;
 function isReadAction(a) { return READ_RE.test(a); }
 /** Galat sementara dari layanan Google (layak dicoba ulang otomatis). */
 function isTransient(err) {
@@ -249,7 +249,7 @@ function isTransient(err) {
 const INFLIGHT = {};
 let WRITE_EPOCH = 0, WRITE_JALAN = 0;
 /** Aksi tulis yang memanggil layanan luar / membuat berkas: tidak diulang otomatis saat jaringan putus. */
-const SEKALI_RE = /^(auth\.|trx\.bacaAi|dash\.analisis|gap\.analisis|ai\.(uji|kunci|simpan|hapus)|batch\.buatBerkas|adm\.backup\.|adm\.ta\.archive|libur\.sync|notif\.(uji|ulangi)|sistem\.|ang\.exportSheet|sp2d\.(begin|chunk)|adm\.system\.)/;
+const SEKALI_RE = /^(auth\.|trx\.bacaAi|dash\.analisis|gap\.analisis|ai\.(uji|kunci|simpan|hapus)|batch\.buatBerkas|adm\.backup\.|adm\.ta\.archive|libur\.sync|notif\.(uji|ulangi)|sistem\.|ang\.exportSheet|sp2d\.(begin|chunk)|adm\.system\.|db\.)/;
 function ridBaru() { try { return crypto.randomUUID(); } catch (e) { return uid() + uid() + Date.now().toString(36); } }
 
 function apiUrl() { return String(CONFIG.GAS_URL || '').trim(); }

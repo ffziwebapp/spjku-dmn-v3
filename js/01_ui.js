@@ -485,13 +485,16 @@ function statusSisa(sisa, pagu) {
   if (sisa < amb) return buat({ cls: 'st-kuning', badge: badge('warning', 'Hampir habis'), key: 'kuning', bar: 'warn' }, 'kuning', 'Hampir habis, sisa ' + rpText(sisa));
   return buat({ cls: '', badge: badge('success', 'Aman'), key: 'normal', bar: '' }, 'aman', 'Aman');
 }
-/** Status baris gabungan (tim, PIC, komponen): merah dan kuning bisa muncul bersamaan bila keduanya ada di dalamnya. */
+/** Status baris gabungan (tim, PIC, komponen): hanya minus yang ditampilkan. Kuning cukup di baris akunnya, supaya tidak ramai. */
 function statusGabung(g) {
-  const d = [];
-  if (g.nMinus) d.push(['minus', g.nMinus + ' akun minus', g.nMinus]);
-  if (g.nTipis) d.push(['kuning', g.nTipis + ' akun hampir habis', g.nTipis]);
-  if (!d.length) return statusSisa(g.sisa, g.pagu);
-  return { badge: g.nMinus ? badge('danger', g.nMinus + ' akun minus') : badge('warning', g.nTipis + ' hampir habis'), ikon: ikonStatus(d), ikonHp: ikonStatus(d, true), bar: g.nMinus && g.sisa < 0 ? 'over' : '', key: g.nMinus ? 'minus' : 'kuning' };
+  if (!g.nMinus && g.sisa >= 0) {
+    if (!(g.pagu > 0)) return statusSisa(0, 0);
+    const d = [['aman', 'Tidak ada akun minus']];
+    return { cls: '', badge: badge('success', 'Aman'), ikon: ikonStatus(d), ikonHp: ikonStatus(d, true), bar: '', key: 'normal' };
+  }
+  if (!g.nMinus) return statusSisa(g.sisa, g.pagu);
+  const d = [['minus', g.nMinus + ' akun minus', g.nMinus]];
+  return { cls: '', badge: badge('danger', g.nMinus + ' akun minus'), ikon: ikonStatus(d), ikonHp: ikonStatus(d, true), bar: g.sisa < 0 ? 'over' : '', key: 'minus' };
 }
 
 // ── Grafik (Chart.js, menyesuaikan tema) ──────────────────────────────

@@ -205,11 +205,19 @@ App.tfJenis = function (id, j) {
   const el = document.getElementById(id + '-jenis'); if (el) el.focus();
   holder.dispatchEvent(new Event('input', { bubbles: true }));
 };
+function tfHapusSalah(f, k) {
+  if (!k) return;
+  const e = f.querySelector(`[data-err="${k}"]`), i = f.querySelector(`[name="${k}"]`);
+  if (e) { e.classList.add('d-none'); e.textContent = ''; }
+  if (i) { i.classList.remove('is-invalid'); i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }
+}
 function mountTrxForm(holderId, t, opts) {
   const holder = typeof holderId === 'string' ? document.getElementById(holderId) : holderId;
   holder._opts = opts; holder._awal = { tim_id: t.tim_id, pic_id: t.pic_id };
   holder.innerHTML = trxFormHtml(t, opts);
   App.tfKode(opts.id || 'tf');
+  // Pesan salah hilang begitu isiannya dibenahi atau kotak "Sudah cocok dengan foto" dicentang
+  if (!holder._bersih) { holder._bersih = true; holder.addEventListener('change', (e) => { const x = e.target; tfHapusSalah(holder, x.dataset.cek ? (x.checked ? x.dataset.cek : '') : x.name); }); holder.addEventListener('input', (e) => { if (!e.target.dataset.cek && e.target.classList.contains('is-invalid')) tfHapusSalah(holder, e.target.name); }); }
 }
 
 // ── Rincian transaksi (di tengah layar, dua kolom) ───────────────────

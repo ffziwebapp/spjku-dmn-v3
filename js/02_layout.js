@@ -31,7 +31,9 @@ const ROUTES = {
   'adm-anggaran': { title: 'Kode Anggaran dan Pagu', group: 'Admin', icon: 'bi-diagram-3', auth: true, perm: ['admin.anggaran'] },
   'adm-ta': { title: 'Tahun Anggaran', group: 'Admin', icon: 'bi-calendar-range', auth: true, perm: ['admin.ta'] },
   'adm-migrasi': { title: 'Pindah Data', group: 'Admin', icon: 'bi-box-arrow-in-down', auth: true, perm: ['admin.migrasi'] },
-  'adm-backup': { title: 'Backup dan Pemulihan', group: 'Admin', icon: 'bi-hdd-stack', auth: true, perm: ['admin.backup'] },
+  'adm-pantau': { title: 'Pantau Sistem', group: 'Admin', icon: 'bi-activity', auth: true, sa: true, v32: true },
+  'adm-backup': { title: 'Database dan Backup', group: 'Admin', icon: 'bi-hdd-stack', auth: true, perm: ['admin.backup'] },
+  'adm-riwayat': { title: 'Riwayat Data', group: 'Admin', icon: 'bi-arrow-counterclockwise', auth: true, perm: ['admin.log'], v32: true },
   'adm-tampilan': { title: 'Tampilan', group: 'Admin', icon: 'bi-palette', auth: true, perm: ['admin.tampilan'] },
   'adm-settings': { title: 'Pengaturan Sistem', group: 'Admin', icon: 'bi-sliders', auth: true, perm: ['admin.settings'] },
   'adm-log': { title: 'Log Aktivitas', group: 'Admin', icon: 'bi-clock-history', auth: true, perm: ['admin.log'] }
@@ -42,7 +44,7 @@ function canRoute(r) {
   if (!R) return false;
   if (!R.auth) return true;
   if (!isLogged()) return false;
-  if (R.sa && !isSA() || R.baru && !serverBaru()) return false;
+  if (R.sa && !isSA() || R.baru && !serverBaru() || R.v32 && !server32()) return false;
   return !R.perm || anyPerm(R.perm);
 }
 

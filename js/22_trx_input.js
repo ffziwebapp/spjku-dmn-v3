@@ -202,19 +202,32 @@ App.inpBaca = async function () {
   if (S.route === 'trx-input' && S.state.inp === st) { renderInput(); umumkan(st.aiPesan ? 'Foto belum terbaca. ' + st.aiPesan : 'Foto selesai dibaca. Periksa isiannya.'); simpanDraf(); }
   else if (S.state.inp === st) toast(st.aiPesan ? 'warning' : 'success', st.aiPesan ? 'Foto belum terbaca' : 'Foto selesai dibaca', st.aiPesan || 'Isian menunggu diperiksa.', 12000, { label: 'Buka', fn: () => go('trx-input') });
 };
+/** Tabel Digika yang disalin AI dibaca ulang dengan DigikaParser, aturan yang sama dengan PDF Digika. */
+function bacaBarisDigika(st, x) {
+  if (!x.digika || !(x.baris || []).length) return null;
+  const teks = x.baris.map(b => b.isi ? b.label + ' : ' + b.isi : b.label).join('\n');
+  const p = DigikaParser.parse([teks], st.jenis || DigikaParser.detectJenis(teks) || x.jenis || undefined);
+  return p.jenis ? p : null;
+}
 /** Isian AI masuk ke formulir dengan tanda; kode anggaran hanya disarankan, nilai & tanggal harus dicocokkan pengguna. */
 function pakaiHasilFoto(st, r) {
-  const x = r.isian, f = { jenis: st.jenis || x.jenis || '' }, dari = {}, ragu = {};
+  const x = r.isian, dk = bacaBarisDigika(st, x), f = { jenis: st.jenis || (dk && dk.jenis) || x.jenis || '' }, dari = {}, ragu = {};
   const isi = (k, v) => { if (v || v === 0 && k === 'nilai') { f[k] = v; if (v) dari[k] = 1; } };
   ['no_kuitansi', 'tgl_kuitansi', 'nama_penyedia', 'penerima', 'uraian', 'nilai'].concat(PAJAK).forEach(k => isi(k, x[k]));
-  if (x.tgl_kuitansi) { f.tgl_mulai = f.tgl_selesai = x.tgl_kuitansi; dari.tgl_mulai = dari.tgl_selesai = 1; }
+  if (x.tgl_kuitansi && !x.digika) { f.tgl_mulai = f.tgl_selesai = x.tgl_kuitansi; dari.tgl_mulai = dari.tgl_selesai = 1; }
+  ['no_register', 'tgl_dokumen', 'tgl_mulai', 'tgl_selesai', 'tempat', 'no_st', 'tgl_st'].forEach(k => isi(k, x[k]));
+  if (x.jumlah_orang) isi(f.jenis === 'SKT' ? 'jumlah_anggota' : 'jumlah_pelaksana', x.jumlah_orang);
+  if (f.tgl_mulai && !f.tgl_selesai) { f.tgl_selesai = f.tgl_mulai; dari.tgl_selesai = 1; }
+  // Dokumen Digika: tabelnya dibaca dengan aturan yang sama seperti PDF Digika, jadi hasilnya didahulukan
+  if (dk) Object.keys(dk.fields).forEach(k => { if (k !== 'kode_anggaran') isi(k, dk.fields[k].value); });
+  if (dk && f.jenis === 'PLSG' && dk.subTagSaran) f.sub_tag_plsg = dk.subTagSaran;
   if ((x.rincian_barang || []).length) { f.rincian_barang = x.rincian_barang; dari.rincian_barang = 1; }
-  if (!st.jenis && x.jenis) dari.jenis = 1;
+  if (!st.jenis && f.jenis) dari.jenis = 1;
   (r.ragu || []).forEach(q => { ragu[q.kolom === 'terbilang' ? 'nilai' : q.kolom] = q.alasan; });
   dari.nilai = 1;
   if (ragu.tgl_kuitansi) { ragu.tgl_mulai = ragu.tgl_kuitansi; dari.tgl_mulai = dari.tgl_kuitansi = 1; }
   st.form = f; st.ganda = r.ganda || null; st.sumber = 'FOTO';
-  st.foto = { dari, ragu, cek: f.jenis === 'PLSG' || !x.tgl_kuitansi && f.jenis === 'PLSG' ? { nilai: false, tgl_kuitansi: false } : { nilai: false, tgl_mulai: false }, saranKode: x.kode_anggaran || '', dokumen: x.dokumen || [], sisa: r.sisa_harian, model: r.model, nRagu: Object.keys(ragu).filter(k => ['tgl_mulai', 'terbilang'].indexOf(k) < 0).length };
+  st.foto = { dari, ragu, cek: f.jenis === 'PLSG' && !x.digika ? { nilai: false, tgl_kuitansi: false } : { nilai: false, tgl_mulai: false }, saranKode: x.kode_anggaran || (dk && dk.fields.kode_anggaran && (snap() || { angIdx: {} }).angIdx[dk.fields.kode_anggaran.value] ? dk.fields.kode_anggaran.value : ''), dokumen: x.dokumen || [], sisa: r.sisa_harian, model: r.model, nRagu: Object.keys(ragu).filter(k => ['tgl_mulai', 'terbilang'].indexOf(k) < 0).length };
 }
 App.inpReview = function () {
   const st = S.state.inp, m = DigikaParser.merge(st.files.filter(f => f.status === 'ok').map(f => f.parsed)), form = { jenis: st.jenis || m.jenis || '' }, status = {};
@@ -233,7 +246,7 @@ function renderPeriksa(st) {
   document.getElementById('view').innerHTML = `
     ${st.dariDraf ? `<div class="alert-x info mb-3"><div class="ai"><i class="bi bi-clock-history" aria-hidden="true"></i></div><div class="flex-grow-1"><b>Isian terakhir Anda dikembalikan</b><div class="small">${st.pintu === 'foto' ? 'Fotonya tidak ikut disimpan. ' : ''}Lanjutkan, atau buang bila tidak dipakai.</div></div><button type="button" class="btn btn-sm btn-outline" onclick="App.inpBuangDraf()">Buang isian</button></div>` : ''}
     ${st.aiPesan ? info('warning', 'bi-camera', 'Foto belum terbaca', esc(st.aiPesan) + ' Fotonya tetap tampil di sini, jadi isian bisa diketik sambil melihatnya.' + (aiSiap() ? ' <button type="button" class="btn btn-xs btn-outline ms-1" onclick="App.inpBaca()">Baca lagi</button>' : '')) : ''}
-    ${st.ganda ? info('warning', 'bi-files', 'Mungkin sudah pernah dicatat', `Kuitansi dengan nomor dan nilai yang sama ada di ${esc(isUnreg(st.ganda.no_register) ? 'transaksi tanpa register' : st.ganda.no_register)}: ${esc(st.ganda.uraian)}. <button type="button" class="btn btn-xs btn-outline ms-1" onclick="App.trxDetail('${st.ganda.id}')">Lihat</button>`) : ''}
+    ${st.ganda ? info('warning', 'bi-files', 'Mungkin sudah pernah dicatat', `${st.ganda.sebab === 'register' ? 'Nomor register ini sudah dipakai' : 'Kuitansi dengan nomor dan nilai yang sama ada'} di ${esc(isUnreg(st.ganda.no_register) ? 'transaksi tanpa register' : st.ganda.no_register)}: ${esc(st.ganda.uraian)}. <button type="button" class="btn btn-xs btn-outline ms-1" onclick="App.trxDetail('${st.ganda.id}')">Lihat</button>`) : ''}
     ${(st.catatan || []).length ? info('warning', 'bi-exclamation-triangle', 'Perlu dicek', `<ul class="mb-0 ps-3">${st.catatan.map(c => `<li>${esc(c)}</li>`).join('')}</ul>`) : ''}
     <div class="${dua ? 'foto-2' : ''}">${dua ? `<section class="card-x pad foto-panel" id="fotoPanel" aria-label="${adaFoto ? 'Foto' : 'Dokumen'}"></section>` : ''}
       <section class="card-x" aria-label="Formulir transaksi"><div class="card-b pt-3" id="inpForm">${st.membaca ? `<div class="baca-ai" role="status"><span class="il-spin" aria-hidden="true"></span><div><b>Membaca ${st.hal.length} halaman…</b><div class="small text-muted">Biasanya selesai dalam 10 sampai 30 detik. Anda boleh membuka menu lain, hasilnya tetap menunggu di sini.</div></div></div>${'<div class="sk sk-line"></div>'.repeat(7)}` : ''}</div>
@@ -274,7 +287,7 @@ App.inpSave = async function () {
   if (!validateTrxForm('tf', o)) { umumkan('Masih ada isian yang perlu diperbaiki.'); return; }
   const w = ws(), dup = w && o.no_register && w.trx.find(x => String(x.no_register).toUpperCase() === String(o.no_register).toUpperCase());
   if (dup) { App.tfDup('tf'); const el = document.getElementById('tf-no_register'); el.classList.add('is-invalid'); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); return; }
-  if (st.ganda && !(await confirmDialog({ title: 'Mungkin sudah pernah dicatat', message: 'Kuitansi dengan nomor dan nilai yang sama sudah ada. Tetap simpan sebagai transaksi baru?', confirmText: 'Tetap simpan' }))) return;
+  if (st.ganda && !(await confirmDialog({ title: 'Mungkin sudah pernah dicatat', message: st.ganda.sebab === 'register' ? 'Nomor register di foto ini sudah dipakai transaksi lain. Tetap simpan sebagai transaksi baru?' : 'Kuitansi dengan nomor dan nilai yang sama sudah ada. Tetap simpan sebagai transaksi baru?', confirmText: 'Tetap simpan' }))) return;
   if (!(await setujuMinus(o))) return;
   if (st.foto) st.foto.cek = Object.keys(st.foto.cek).reduce((a, k) => (a[k] = true, a), {});
   o.sumber_input = st.sumber === 'FOTO' ? 'AI' : st.sumber || 'MANUAL';

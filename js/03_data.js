@@ -475,6 +475,26 @@ function softRerender() {
   if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y);
 }
 
+/**
+ * Baca langsung dari Supabase (hanya bila server memakainya; alamatnya datang dari server, bukan dari config.js).
+ * Isinya sudah disaring menurut hak akses. Bila ada bagian yang basi atau Supabase tidak menjawab, Apps Script yang membalas.
+ */
+const Langsung = {
+  jeda: 0, terakhir: 0,
+  alamat() { const x = (S.boot || {}).sb; return x && x.kunci && /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(x.url) && Date.now() > this.jeda ? x : null; },
+  async minta(ta, punya) {
+    const x = this.alamat(); if (!x) return null;
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 9000), t0 = performance.now(), h = { apikey: x.kunci, 'Content-Type': 'application/json' };
+    if (!/^sb_/.test(x.kunci)) h.Authorization = 'Bearer ' + x.kunci;
+    try {
+      const r = await fetch(x.url + '/rest/v1/rpc/spjku_sinkron', { method: 'POST', headers: h, credentials: 'omit', cache: 'no-store', signal: c.signal, body: JSON.stringify({ p_token: S.token || '', p_ta: ta || null, p_punya: punya }) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json(); this.terakhir = Math.round(performance.now() - t0); PERF.push({ action: 'sync langsung', ms: this.terakhir, server: 0, ok: true });
+      if (d.mati) { this.jeda = Date.now() + 60000; return null; }
+      return d;
+    } catch (e) { this.jeda = Date.now() + 120000; PERF.push({ action: 'sync langsung', ms: Math.round(performance.now() - t0), server: 0, ok: false }); return null; } finally { clearTimeout(t); }
+  }
+};
 const Sync = {
   busy: null, lagi: false, lastAt: 0, laterT: null, pillT: null, menyusul: false,
   /** Cap versi yang dimiliki perangkat untuk TA aktif; server hanya membalas yang berbeda. */
@@ -497,7 +517,14 @@ const Sync = {
     if (o.segar) { punya.ang = punya.trx = punya.batch = punya.batchIsi = punya.boot = ''; }
     clearTimeout(this.pillT);
     this.pillT = setTimeout(() => { if (!Saving.n) SyncPill.show(o.label || 'Memperbarui data…'); }, o.quiet ? 4000 : (o.show ? 0 : 600));
-    this.busy = api('sync', { ta, punya }, { silent: true }).then(r => {
+    const cepat = o.segar ? Promise.resolve(null) : Langsung.minta(ta, punya);
+    this.busy = cepat.then(d => {
+      if (!d) return api('sync', { ta, punya }, { silent: true });
+      if (!d.perlu) return d;
+      // Sebagian basi: yang sudah ada dipakai dulu, sisanya disusun Apps Script sekaligus diterbitkan untuk pembuka berikutnya
+      if (d.ta && tok === S.token && ta === S.ta && ep === WRITE_EPOCH && !this.sibuk() && terapkanSync(d)) { try { renderNav(); } catch (e) { /* abaikan */ } softRerender(); }
+      return api('sync', { ta, punya: ta === S.ta && tok === S.token ? this.punya() : punya, terbit: d.perlu }, { silent: true });
+    }).then(r => {
       clearTimeout(this.pillT);
       if (tok !== S.token) return false;                                     // sudah keluar / berganti akun
       const usang = ep !== WRITE_EPOCH || this.sibuk();                      // ada simpanan baru di tengah jalan
