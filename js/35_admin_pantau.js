@@ -4,11 +4,12 @@
 /** Server sudah versi 3.2 ke atas? (halaman ini disembunyikan pada server lama) */
 function server32() { const v = String(S.serverVersion || (S.boot || {}).version || '').split('.').map(Number); return v[0] > 3 || v[0] === 3 && v[1] >= 2; }
 function ukuran(b) { b = Number(b) || 0; const f = (x, d) => x.toFixed(d).replace('.', ','); return b >= 1073741824 ? f(b / 1073741824, 1) + ' GB' : b >= 1048576 ? f(b / 1048576, b < 10485760 ? 1 : 0) + ' MB' : fmtNum(Math.round(b / 1024)) + ' KB'; }
+function juta(n) { return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' juta' : n >= 1e4 ? fmtNum(Math.round(n / 1000)) + ' ribu' : fmtNum(n); }
 function jamTgl(t) { return t ? `${tglPendek(t)} ${String(t).slice(11, 16)}` : 'belum pernah'; }
 
 // ═════ Pantau Sistem ═════
 const PANTAU = {
-  supabase: ['Database Supabase', 'bi-database'], cadangan: ['Backup', 'bi-hdd-stack'], drive: ['Google Drive', 'bi-google'], fonnte: ['WhatsApp Fonnte', 'bi-whatsapp'],
+  supabase: ['Database Supabase', 'bi-database'], cadangan: ['Backup', 'bi-hdd-stack'], drive: ['Google Drive', 'bi-google'], sheets: ['Google Sheets', 'bi-table'], fonnte: ['WhatsApp Fonnte', 'bi-whatsapp'],
   ai: ['Penyedia AI', 'bi-stars'], email: ['Email peringatan', 'bi-envelope'], jadwal: ['Jadwal otomatis', 'bi-alarm']
 };
 const PANTAU_ST = { aman: ['aman', 'Aman'], perhatian: ['kuning', 'Perlu perhatian'], bahaya: ['minus', 'Bermasalah'], gagal: ['minus', 'Tidak bisa diperiksa'], mati: ['nol', 'Tidak dipakai'] };
@@ -33,6 +34,7 @@ function pantauBaris(b, r, buka) {
 function pantauUkur(b) {
   if (b.status === 'gagal') return null;
   if ((b.id === 'supabase' || b.id === 'drive') && b.pakai) return { pakai: b.pakai, batas: b.batas, teks: ukuran(b.pakai) + (b.batas ? ' dari ' + ukuran(b.batas) : '') };
+  if (b.id === 'sheets' && b.berkas) return { pakai: b.berkas[0].sel, batas: b.batas, teks: `${juta(b.berkas[0].sel)} dari 10 juta sel` };
   if (b.id === 'fonnte' && isFinite(b.kuota) && b.kuota !== null) return { teks: `Sisa ${fmtNum(b.kuota)} pesan` };
   if (b.id === 'ai' && b.rows) return { teks: `${fmtNum(b.hari)} kali hari ini` };
   if (b.id === 'email' && b.sisa !== undefined) return { teks: `Sisa ${fmtNum(b.sisa)} email hari ini` };
@@ -44,6 +46,7 @@ function pantauKet(b) {
   if (b.id === 'supabase') return b.diam ? `Terakhir ada perubahan data ${b.diam.hari ? fmtNum(b.diam.hari) + ' hari lalu' : 'hari ini'}` : '';
   if (b.id === 'cadangan') return b.harian ? `${fmtNum(b.harian.trx)} transaksi, sudah dibaca ulang dan cocok` : '';
   if (b.id === 'drive') return 'Penyimpanan akun Google pemilik aplikasi';
+  if (b.id === 'sheets') return S.state.pantau.mode === 'SUPABASE' ? 'Tempat salinan setiap malam' : 'Tempat data aplikasi disimpan sekarang';
   if (b.id === 'fonnte') return `${b.paket ? 'Paket ' + b.paket : 'Terhubung'}${b.habis ? ', berakhir ' + tglIndo(b.habis) : ''}`;
   if (b.id === 'ai') return `${fmtNum(b.siap)} penyedia siap, saling menggantikan`;
   if (b.id === 'email') return 'Dikirim hanya bila ada yang perlu perhatian';
@@ -60,6 +63,7 @@ function pantauRinci(b, r) {
   }
   if (b.id === 'cadangan') return kv([['Cadangan harian', b.harian ? `${esc(jamTgl(b.harian.at))}, ${ukuran(b.harian.byte)}, ${fmtNum(b.harian.trx)} transaksi senilai ${rpText(b.harian.nilai)}` : 'Belum pernah'], ['Salinan Google Sheets', b.cermin ? `${esc(jamTgl(b.cermin.at))}, ${b.cermin.ok ? 'isinya cocok dengan Supabase' : 'bermasalah'}` : ''], ['Backup mingguan', b.mingguan ? esc(jamTgl(b.mingguan)) : 'Belum pernah']]) + tombol(ke('adm-backup', 'Buka Database dan Backup'));
   if (b.id === 'drive') return kv([['Terpakai', ukuran(b.pakai)], ['Kapasitas', b.batas ? ukuran(b.batas) : 'Tidak dibatasi'], ['Sisa', b.batas ? ukuran(b.batas - b.pakai) : '']]) + `<p class="cell-sub mb-0">Termasuk Gmail dan Google Foto milik akun yang sama.</p>` + tombol(luar('https://one.google.com/storage', 'Rincian pemakaian'));
+  if (b.id === 'sheets') return `<div class="pt-tabel dua">${b.berkas.map(x => `<div><span>${esc(x.nama)}</span><span class="angka">${fmtNum(x.sel)} sel</span></div>`).join('')}</div><p class="cell-sub mt-2 mb-0">Batas 10 juta sel berlaku untuk setiap berkas Google Sheets, termasuk sel yang masih kosong.</p>`;
   if (b.id === 'fonnte') return b.status === 'mati' ? `<p class="mb-0">${esc(b.ket)} Isi di menu Notifikasi WhatsApp bila ingin mengirim pengingat.</p>${tombol(ke('adm-notif', 'Buka Notifikasi WhatsApp'))}` : kv([['Perangkat', `${esc(b.nama || '')} ${esc(b.nomor)}`], ['Sambungan', b.terhubung ? 'Terhubung' : 'Terputus'], ['Paket', esc(b.paket)], ['Berakhir', b.habis ? esc(tglIndo(b.habis)) : ''], ['Pengingat', { MATI: 'Sedang mati', SIMULASI: 'Simulasi, pesan hanya dicatat', KIRIM: 'Dikirim tiap pagi hari kerja' }[b.mode] || '']]) + tombol(ke('adm-notif', 'Buka Notifikasi WhatsApp'), luar('https://md.fonnte.com/', 'Buka Fonnte'));
   if (b.id === 'ai') return `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th scope="col">Penyedia</th><th scope="col">Keadaan</th><th scope="col" class="r">Hari ini</th><th scope="col" class="r">7 hari</th><th scope="col" class="r">Gagal</th></tr></thead><tbody>${b.rows.map(x => `<tr><td><b>${esc(x.nama)}</b><div class="cell-sub mono">${esc(x.model)}</div></td><td>${!x.kunci ? badge('neutral', 'Belum ada kunci') : !x.aktif ? badge('neutral', 'Dimatikan') : x.akhir === 'KUOTA' ? badge('warning', 'Jatah habis') : x.akhir && x.akhir !== 'OK' ? badge('warning', 'Terakhir gagal') : badge('success', 'Siap')}</td><td class="r">${fmtNum(x.hari)}</td><td class="r">${fmtNum(x.minggu)}</td><td class="r">${fmtNum(x.gagal)}</td></tr>`).join('')}</tbody></table></div>
       <p class="cell-sub mt-2 mb-0">Sisa jatah resmi tidak dibagikan oleh penyedianya, jadi yang tampil adalah pemakaian dari aplikasi ini. Batas per orang ${fmtNum(b.batas_orang)} kali sehari.</p>${tombol(ke('adm-ai', 'Buka Penyedia AI'))}`;
