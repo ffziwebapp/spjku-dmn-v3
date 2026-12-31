@@ -43,7 +43,7 @@ const ParseUtil = {
     const parts = t.split(/[\s.\-]+/).filter(Boolean);
     if (parts.length !== 6) return '';
     const k = parts.join('.');
-    return /^\d{4}\.[A-Z]{3}\.\d{3}\.\d{3}\.[A-Z0-9]{1,3}\.\d{6}$/.test(k) ? k : '';
+    return /^\d{4}\.[A-Z]{3}\.[A-Z0-9]{3}\.\d{3}\.[A-Z0-9]{1,3}\.\d{6}$/.test(k) ? k : '';   // RO boleh berhuruf (mulai TA 2027: Z08, Z12)
   },
   escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 };
@@ -145,7 +145,7 @@ const DigikaParser = {
     const stM = text.match(/Surat Tugas(?:\/Undangan)?\s+Nomor\s*:?\s*([^\s]+)\s+Tanggal\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i);
     const kodeFrom = (lbls) => {
       for (const l of lbls) { const k = ParseUtil.kode(V(l)); if (k) return k; }
-      const g = text.match(/\b(\d{4})\s+([A-Z]{3})\s+(\d{3})\s+(\d{3})\s+([A-Z0-9]{1,3})\s+(\d{6})\b/);
+      const g = text.match(/\b(\d{4})\s+([A-Z]{3})\s+([A-Z0-9]{3})\s+(\d{3})\s+([A-Z0-9]{1,3})\s+(\d{6})\b/);
       return g ? g.slice(1).join('.') : '';
     };
 
@@ -395,7 +395,7 @@ const Glp039Parser = {
       else if (/^[A-Z]{2}\.(\d{4})$/.test(code)) { lvl = 'keg'; ctx.keg = code.split('.')[1]; ctx.u.keg = uraian; ctx.kro = ctx.ro = ctx.komp = ctx.sub = ''; }
       else if (/^\d{4}$/.test(code)) { lvl = 'keg'; ctx.keg = code; ctx.u.keg = uraian; }
       else if (/^[A-Z]{3}$/.test(code)) { lvl = 'kro'; ctx.kro = code; ctx.u.kro = uraian; ctx.ro = ctx.komp = ctx.sub = ''; }
-      else if (/^[A-Z]{3}\.\d{3}$/.test(code)) { lvl = 'ro'; ctx.kro = code.split('.')[0]; ctx.ro = code.split('.')[1]; ctx.u.ro = uraian; ctx.komp = ctx.sub = ''; }
+      else if (/^[A-Z]{3}\.[A-Z0-9]{3}$/.test(code)) { lvl = 'ro'; ctx.kro = code.split('.')[0]; ctx.ro = code.split('.')[1]; ctx.u.ro = uraian; ctx.komp = ctx.sub = ''; }
       else if (/^\d{3}$/.test(code)) { lvl = 'komp'; ctx.komp = code; ctx.u.komp = uraian; ctx.sub = ''; }
       else if (/^\d{3}\.[0-9A-Z]{1,4}$/.test(code)) { lvl = 'sub'; ctx.komp = code.split('.')[0]; ctx.sub = code.split('.')[1].replace(/^0+(?=[A-Z0-9])/, ''); ctx.u.sub = uraian; }
       else if (/^\d{6}$/.test(code)) lvl = 'akun';

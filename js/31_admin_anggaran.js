@@ -162,7 +162,7 @@ App.angImport = function () {
       <div class="progress-x mt-3 d-none" id="aiProg"><span style="width:0%"></span></div>`,
     onShow: (c) => {
       c.el.querySelector('#aiF').onchange = async (e) => {
-        const f = e.target.files[0]; if (!f) return;
+        const f = e.target.files[0]; c._rows = []; if (!f) return;
         try {
           const XLSX = await ensureXlsx();
           const wb = XLSX.read(await fileToArrayBuffer(f), { type: 'array' });
@@ -172,13 +172,18 @@ App.angImport = function () {
             const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
             const h = (aoa[0] || []).map(x => String(x).trim().toUpperCase());
             const ix = (re) => h.findIndex(x => re.test(x));
-            const iK = ix(/^KODE/), iU = ix(/URAIAN/), iP = ix(/PAGU/), iT = ix(/^TIM/), iC = ix(/^PIC/);
+            const iK = ix(/^KODE/), iU = ix(/URAIAN/), iP = ix(/PAGU/), iT = ix(/^TIM/), iC = ix(/^PIC/), iY = ix(/^(TA|TAHUN)\b/);
             if (iK < 0) throw new Error('Kolom KODE tidak ditemukan.');
-            rows = aoa.slice(1).map(r => ({ kode: ParseUtil.kode(r[iK]), u_akun: iU >= 0 ? r[iU] : '', pagu: iP >= 0 ? ParseUtil.money(r[iP]) : undefined, tim_kode: iT >= 0 ? r[iT] : '', pic_kode: iC >= 0 ? r[iC] : '' })).filter(r => r.kode);
+            // Berkas yang menyebut tahunnya tidak boleh masuk ke tahun lain
+            const thn = iY >= 0 ? aoa.slice(1).map(r => Number(r[iY]) || 0).find(Boolean) : 0;
+            if (thn && thn !== S.ta) throw new Error(`Berkas ini untuk TA ${thn}, sedangkan yang sedang dibuka TA ${S.ta}. Ganti pilihan TA di kanan atas ke ${thn}, lalu ulangi.`);
+            const nama = [['u_keg', /URAIAN KEGIATAN/], ['u_kro', /URAIAN KRO/], ['u_ro', /URAIAN RO/], ['u_komp', /URAIAN KOMPONEN/], ['u_sub', /URAIAN SUBKOMPONEN/]].map(([k, re]) => [k, ix(re)]).filter(x => x[1] >= 0);
+            rows = aoa.slice(1).map(r => ({ kode: ParseUtil.kode(r[iK]), u_akun: iU >= 0 ? r[iU] : '', pagu: iP >= 0 ? ParseUtil.money(r[iP]) : undefined, tim_kode: iT >= 0 ? r[iT] : '', pic_kode: iC >= 0 ? r[iC] : '', ...Object.fromEntries(nama.map(([k, i]) => [k, r[i]])) })).filter(r => r.kode);
             src = 'Excel';
           }
+          if (rows.some(r => /[A-Z]/.test(r.kode.split('.')[2])) && !serverMin(3, 2, 1)) throw new Error('Kode RO berhuruf seperti Z12 baru dikenal server versi 3.2.1. Perbarui berkas Kode di Apps Script dulu, lalu ulangi.');
           c._rows = rows;
-          c.el.querySelector('#aiInfo').innerHTML = `<div class="alert-x success mb-3"><div class="ai"><i class="bi bi-check2" aria-hidden="true"></i></div><div class="small"><b>${fmtNum(rows.length)} kode terbaca</b> dari ${esc(src)}, total pagu ${rpText(sumBy(rows, r => r.pagu || 0))}</div></div>`;
+          c.el.querySelector('#aiInfo').innerHTML = `<div class="alert-x success mb-3"><div class="ai"><i class="bi bi-check2" aria-hidden="true"></i></div><div class="small"><b>${fmtNum(rows.length)} kode terbaca</b> dari ${esc(src)} untuk <b>TA ${S.ta}</b>, total pagu ${rpText(sumBy(rows, r => r.pagu || 0))}</div></div>`;
         } catch (err) { c.el.querySelector('#aiInfo').innerHTML = `<div class="alert-x danger mb-3"><div class="ai"><i class="bi bi-x" aria-hidden="true"></i></div><div class="small">${esc(err.message)}</div></div>`; }
       };
     },

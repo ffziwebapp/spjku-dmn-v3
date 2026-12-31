@@ -10,7 +10,7 @@
 
 const App = window.App = {};
 const CONFIG = window.SPJKU_CONFIG || {};
-const APP_BUILD = '3.2.0';
+const APP_BUILD = '3.2.1';
 
 const S = {
   boot: { settings: {} },   // diisi dari pub.bootstrap saat layar pemuatan

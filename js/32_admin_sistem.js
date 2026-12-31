@@ -191,7 +191,7 @@ function migDataRows(all) {
 function migKode(t) {
   const k = ParseUtil.kode(t);
   if (k) return k;
-  const m = String(t || '').toUpperCase().match(/\d{4}[.\s]+[A-Z]{3}[.\s]+\d{3}[.\s]+\d{3}[.\s]+[A-Z0-9]{1,3}[.\s]+\d{6}/);
+  const m = String(t || '').toUpperCase().match(/\d{4}[.\s]+[A-Z]{3}[.\s]+[A-Z0-9]{3}[.\s]+\d{3}[.\s]+[A-Z0-9]{1,3}[.\s]+\d{6}/);
   return m ? ParseUtil.kode(m[0]) : '';
 }
 function migScanVals() {

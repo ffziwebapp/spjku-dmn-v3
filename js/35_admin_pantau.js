@@ -2,7 +2,8 @@
 'use strict';
 
 /** Server sudah versi 3.2 ke atas? (halaman ini disembunyikan pada server lama) */
-function server32() { const v = String(S.serverVersion || (S.boot || {}).version || '').split('.').map(Number); return v[0] > 3 || v[0] === 3 && v[1] >= 2; }
+function serverMin(a, b, c) { const v = String(S.serverVersion || (S.boot || {}).version || '').split('.').map(x => Number(x) || 0); return (v[0] - a || v[1] - b || (v[2] || 0) - c) >= 0; }
+function server32() { return serverMin(3, 2, 0); }
 function ukuran(b) { b = Number(b) || 0; const f = (x, d) => x.toFixed(d).replace('.', ','); return b >= 1073741824 ? f(b / 1073741824, 1) + ' GB' : b >= 1048576 ? f(b / 1048576, b < 10485760 ? 1 : 0) + ' MB' : fmtNum(Math.round(b / 1024)) + ' KB'; }
 function juta(n) { return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' juta' : n >= 1e4 ? fmtNum(Math.round(n / 1000)) + ' ribu' : fmtNum(n); }
 function jamTgl(t) { return t ? `${tglPendek(t)} ${String(t).slice(11, 16)}` : 'belum pernah'; }
