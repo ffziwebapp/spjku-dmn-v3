@@ -25,11 +25,42 @@ function namaDepan(n) { n = String(n || '').trim(); return /^super admin/i.test(
 function sapaan() { const j = Number(nowStr().slice(-5, -3)); return j < 4 ? 'Selamat malam' : j < 11 ? 'Selamat pagi' : j < 15 ? 'Selamat siang' : j < 18 ? 'Selamat sore' : 'Selamat malam'; }
 
 /** Kutipan bawaan. Dapat diganti di menu Tampilan, satu kutipan per baris. */
-const KUTIPAN = ['Setiap rupiah punya cerita, pastikan buktinya lengkap.', 'Kerja rapi hari ini, tenang saat diperiksa nanti.', 'Integritas terlihat dari hal kecil yang tetap dikerjakan dengan benar.', 'Anggaran negara, amanah bersama.',
-  'Teliti sebentar, hemat perbaikan berkali-kali.', 'Berkas lengkap, pembayaran lancar.', 'Selesaikan dulu yang paling lama menunggu.', 'Jujur pada angka, jernih dalam keputusan.', 'Tepat waktu adalah bentuk paling sederhana dari tanggung jawab.',
-  'Satu berkas beres, satu beban berkurang.', 'Bekerja untuk publik berarti siap dilihat publik.', 'Angka yang benar lahir dari catatan yang tertib.', 'Kalau ragu, periksa lagi. Kalau yakin, tetap simpan buktinya.', 'Akuntabel itu kebiasaan, bukan pekerjaan tambahan.',
-  'Kemajuan kecil setiap hari membuat akhir tahun lebih ringan.', 'Tim yang saling mengingatkan jarang terlambat.', 'Mulai dari yang bisa diselesaikan sekarang.', 'Layani dengan ramah, catat dengan cermat.', 'Kepercayaan tumbuh dari laporan yang apa adanya.',
-  'Catat sekarang, jangan andalkan ingatan.', 'Tertib administrasi melindungi kita semua.', 'Kerja baik tidak harus ramai, yang penting bisa dipertanggungjawabkan.'];
+const KUTIPAN = [
+  'Kuitansi yang baru diterima, langsung difoto saja. Besok belum tentu masih ketemu.',
+  'Habis kegiatan, minta daftar hadirnya dulu sebelum semua orang pulang.',
+  'Ngopi dulu boleh, habis itu cek berkas yang sudah dekat tenggat.',
+  'Ada berkas yang belum lengkap? Coba tanya PIC-nya, siapa tahu sudah ada di meja.',
+  'Kalau bingung mulai dari mana, ambil dulu yang tenggatnya paling dekat.',
+  'Angkanya beda sedikit? Cek lagi kuitansinya, biasanya ketemu di situ.',
+  'Baru pulang dinas? Istirahat dulu, tapi laporannya jangan sampai kelupaan ya.',
+  'Satu berkas selesai sebelum makan siang, lumayan kan.',
+  'Laporan tugas paling gampang ditulis waktu kegiatannya masih ingat.',
+  'Nota kecil juga dihitung, jadi jangan keburu dibuang.',
+  'Kalau lagi banyak kerjaan, minta tolong teman satu tim juga tidak apa-apa.',
+  'Terima kasih sudah telaten mengurus berkas yang kadang bikin pusing.',
+  'Berkas yang sudah lengkap langsung diajukan saja, sayang kalau didiamkan.',
+  'Pelan-pelan saja waktu isi nominal, nolnya suka kelebihan satu.',
+  'Lihat sisa pagunya dulu sebelum bikin kegiatan baru, biar tidak kaget belakangan.',
+  'Akhir tahun biasanya ramai, jadi yang bisa dibereskan sekarang dicicil saja.',
+  'Kalau ada yang kurang jelas, tanya saja. Lebih enak daripada mengulang dari awal.',
+  'Nomor surat tugasnya sudah benar? Coba lihat sekali lagi sebelum disimpan.',
+  'Semoga hari ini berkasnya lengkap semua dan tidak ada yang harus bolak-balik.',
+  'Jangan lupa minum, dari tadi lihat angka terus.',
+  'Yang kemarin belum sempat, hari ini dilanjutkan lagi.',
+  'Tidak harus habis semua hari ini, yang penting yang mendesak sudah aman.',
+  'Undangan kegiatannya disimpan juga ya, nanti pasti dicari.',
+  'Meja boleh berantakan, asal kuitansinya jangan sampai hilang.',
+  'Senang rasanya kalau buka aplikasi dan tidak ada yang merah.',
+  'Fotonya buram? Potret ulang sebentar, daripada nanti salah baca.',
+  'Sebelum pulang, lihat sebentar apa yang jatuh tempo besok.',
+  'Ketemu selisih itu biasa, telusuri saja satu-satu.',
+  'Tulis catatannya yang jelas, supaya teman yang melanjutkan tidak bingung.',
+  'Kalau berkasnya masih di orang lain, kabari orangnya dari sekarang.',
+  'Pekerjaan begini memang jarang kelihatan, tapi banyak yang terbantu.',
+  'Selesai satu, tarik napas dulu, baru buka yang berikutnya.',
+  'Sudah makan belum? Isi dulu perutnya, baru lanjut cek berkas.',
+  'Ini uang kita bersama, jadi catatannya juga harus bisa dibaca siapa saja.',
+];
 function setAktif(k, bawaan) { const v = (S.boot.settings || {})[k]; return v === undefined || v === '' ? bawaan : /^(Y|YA|1|TRUE)$/i.test(String(v)); }
 function daftarKutipan(teks) { const d = String(teks === undefined ? (S.boot.settings || {}).kutipan || '' : teks).split(/\r?\n/).map(x => x.trim()).filter(Boolean); return d.length ? d : KUTIPAN; }
 /** Satu kutipan untuk kunjungan ini; berganti setiap aplikasi dibuka dan paling cepat lima menit sekali saat kembali ke dashboard. */

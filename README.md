@@ -22,7 +22,7 @@ Buka `js/config.js`, isi `GAS_URL` dengan alamat Aplikasi web Apps Script yang b
 ## Memperbarui situs
 
 1. Ganti berkas yang berubah. **Jangan menimpa `js/config.js`.**
-2. Naikkan `VERSI` di `sw.js`, misalnya dari `spjku3-3.2.1-1` menjadi `spjku3-3.2.1-2`. Pengguna akan mendapat ajakan muat ulang.
+2. Naikkan `VERSI` di `sw.js`, misalnya dari `spjku3-3.2.1-2` menjadi `spjku3-3.2.1-3`. Pengguna akan mendapat ajakan muat ulang.
 3. Kirim ke GitHub:
 
 ```bash
