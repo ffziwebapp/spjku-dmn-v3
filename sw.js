@@ -3,7 +3,7 @@
  * Data anggaran dan transaksi (alamat Google Apps Script) tidak pernah lewat
  * sini dan tidak pernah disimpan. Naikkan VERSI setiap kali berkas diubah.
  * ══════════════════════════════════════════════════════════════════════ */
-const VERSI = 'spjku3-3.2.1-3';
+const VERSI = 'spjku3-3.2.1-4';
 const HALAMAN = ['00_core', '01_ui', '02_layout', '03_data', '04_login', '05_parsers', '06_rekap', '10_dashboard', '11_anggaran', '12_perwab', '13_laporan', '20_ws_home', '21_trx_form', '22_trx_input', '23_trx_list', '24_pengajuan', '25_revisi', '26_sp2d_libur', '27_kinerja', '30_admin', '31_admin_anggaran', '32_admin_sistem', '33_admin_v3', '34_admin_ai', '35_admin_pantau', '99_init'];
 const INTI = ['./index.html', './css/style.css', './vendor/huruf.css', './vendor/bootstrap.min.css', './vendor/bootstrap-icons.min.css', './vendor/bootstrap.bundle.min.js', './vendor/chart.umd.js', './manifest.json', './ikon/ikon-192.png']
   .concat(HALAMAN.map(n => './js/' + n + '.js'))
